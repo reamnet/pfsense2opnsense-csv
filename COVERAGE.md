@@ -1,6 +1,6 @@
 # Migration coverage
 
-For the full list matched to the converter, see [all 76 rows](exports/COMPARISON.md), the [workbook](exports/Portshift-comparison.xlsx) or the [comparison CSV](exports/Portshift-comparison.csv). The row numbers follow the order in the [source reference](conversion-coverage.csv). The field counts in this document describe the supported layouts. Each router has its own inventory.
+For the full list matched to the converter, see [all 78 rows](exports/COMPARISON.md), the [workbook](exports/Portshift-comparison.xlsx) or the [comparison CSV](exports/Portshift-comparison.csv). The row numbers follow the order in the [source reference](conversion-coverage.csv). The field counts in this document describe the supported layouts. Each router has its own inventory.
 
 Netgate documents [XML backup options](https://docs.netgate.com/pfsense/en/latest/backup/configuration.html). The [pfSense backup page](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/diag_backup.php) defines **26** selectable areas in build_area_list, excluding All. Each menu entry contains a variable number of settings. A full export can include additional sections, e.g. gateways, certificates, virtual IPs and bridges. Installed packages define their own schemas. There is no fixed number of fields.
 
@@ -13,16 +13,16 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 | Captive Portal Vouchers | `voucher` | Separate JSON plan with zone, roll, issued count and duration. Check remaining tickets and reissue codes. No live sessions or original codes transfer. |
 | Dashboard Widgets | `widgets` | Optional root dashboard layout if empty. Common widgets only, arranged on a new grid. Check per-user layouts manually. |
 | DNS Forwarder | `dnsmasq` | Multiple addresses per host, CNAMEs and plain domain forwarding. Check service bindings, existing records and advanced options. |
-| DNS Resolver | `unbound` | A and AAAA host overrides, aliases, plain and TLS domain forwards, disabled network access lists. Review DNSSEC, automatic ACLs, wildcard records and service bindings. |
-| DHCP Server | `dhcpd` | IPv4 reservations, domains, multiple pools, default leases and selected DNS, gateway, time and boot options. Dnsmasq can replace one plain pool with consent. Kea can create static subnets on a disabled service. Review custom options, exclusions and bindings. |
+| DNS Resolver | `unbound` | A and AAAA overrides, aliases, plain and TLS forwards and disabled network ACLs. Optional DNSSEC, static registration, hardening, local zone policy, TTL and cache settings. Verify upstream trust, automatic ACLs, wildcard records and listener bindings. |
+| DHCP Server | `dhcpd` | IPv4 reservations, pools, leases and selected DNS, gateway, time and boot options. Dnsmasq can replace one plain pool with consent. Kea supports MAC or hex client ID reservations, host and subnet settings, optional numbered options and new static subnets on disabled services. Review exclusions, unhandled option codes and bindings. |
 | DHCPv6 Server | `dhcpdv6` | Kea DUID reservations, suffixes on matching static /64 links, address and delegated pools, in-subnet reservation prefixes, leases and DNS. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources. |
 | Dynamic DNS | `dyndnses` | Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. Check provider authentication, API tokens and address detection. |
-| Firewall Rules | `filter` | Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, states, limits, TCP flags, tags, schedules, gateways and limiters. Review ordering, implicit access, associations, policy routing and skipped advanced options. |
-| Interfaces | `interfaces` | Optional static IPv4 and IPv6, gateway links, WAN DHCP, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Destination physical names stay in place. Verify DUID, ISP requirements, PPPoE, interface roles and gateway status. |
-| IPsec | `ipsec` | Disabled fixed-peer IKE connections with ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, DPD delay, rekey timers and explicit start and close actions. Verify service activation, routes, lifetimes, NAT and EAP. |
+| Firewall Rules | `filter` | Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, states, limits, TCP flags, tags, schedules, gateways, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options. |
+| Interfaces | `interfaces` | Optional static IPv4 and IPv6, gateway links, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status. |
+| IPsec | `ipsec` | Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP. |
 | Limiters | `dnshaper` | Disabled pipes with fixed rates, packet queue limits, delays, buckets, host masks, scheduler choices, CoDel and FQ-CoDel settings, weighted queues and selected rule links. Rebuild classifiers and check schedules, dual-family masks, PIE parameters and latency. |
 | NAT | `nat` | Disabled IPv4 and IPv6 forwards, port ranges, embedded pass and matching linked pass rules. Outbound address and port translation, subnet 1:1 and IPv6 prefix translation. Check NAT mode, rule order, reflection and unmatched links. |
-| OpenVPN | `openvpn` | Disabled TLS clients and servers with CA and certificate links, IPv4 and IPv6 networks, routes, topology, ciphers, digest, keepalive, DNS, NTP and selected flags. Optional TLS keys and passwords. Review authentication, custom options, nonstandard key directions and shared-key designs. |
+| OpenVPN | `openvpn` | Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Optional TLS keys and passwords. Review authentication, default overrides, custom directives, key directions and shared-key designs. |
 | Package Manager | `installedpackages` | WireGuard tunnel and peer keys, assigned or package addresses, MTU, endpoint, keepalive and UUID links. Optional OPT assignment, routes and activation with key validation. Review policy, DNS and default routes. Other plugins require separate setup. |
 | RRD Data | `rrddata` | Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore. |
 | Scheduled Tasks | `cron` | Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded. |
@@ -38,7 +38,7 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 ## Additional XML sections
 
 - **gateways** · Disabled IPv4 and IPv6 next hops, selected monitor parameters, weights, thresholds and failover groups. Review active status, default routes and policy routing.
-- **ca** · Optional base64 PEM authorities. Verify fingerprints, issuer order and trust. CA signing keys stay excluded.
+- **ca** · Optional PEM authorities with parent-first issuer resolution. Verify fingerprints, chains and trust. CA signing keys stay excluded.
 - **cert** · Optional base64 PEM certificates and selected private keys. Verify key pairs and rebind services manually.
 - **virtualip** · Optional IP aliases, simple proxy ARP and CARP with VHID, advertisements and password. Verify failover, peers, ranges, address conflicts and synchronization in isolation.
 - **bridges** · Opt-in bridges on assigned OPT ports, STP or RSTP member settings, timers, private and static ports. Verify filtering and loops, custom port costs, priorities and mirror ports.
@@ -46,13 +46,15 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 - **dhcrelay** · Disabled IPv4 relays with multiple mapped interfaces, a shared server list and agent option. Check for DHCP service conflicts and CARP dependencies.
 - **schedules** · Weekly and month/day time ranges. Verify timezone, daylight saving, date boundaries and rule associations.
 - **dhcrelay6** · Disabled IPv6 relays with multiple interfaces, server lists and relay agent option. Check competing servers, interface scope and CARP dependencies.
+- **ppps** · Optional single-port WAN PPPoE with provider, credentials and selected link settings on a clean DHCP WAN. May dial on restore. Verify ISP settings and physical assignment. Rebuild multilink, VLAN, reset schedules and advanced PPP settings.
+- **crl** · Optional base64 PEM revocation list snapshot per issuer with OpenVPN references. Verify signature, issuer, expiry and update process. Rebuild internal issuance and revocation management.
 - **ifgroups** · Interface groups with assigned members and references from disabled firewall rules. Verify group ordering and membership.
 
 ## Checking one backup
 
 Use **Download field comparison CSV** after a review. It counts occurrences of each XML leaf path and attribute or CSV column. A field can be mapped for some records and require review for others. The table counts a field when its converter uses it, including transformations such as new IDs and disabled staging. Metadata, unchecked options, skipped records and separate exports can all contribute to review counts. Field names may contain site-specific identifiers. Keep reports private.
 
-The [static comparison](conversion-coverage.csv) lists all seven supported CSV layouts and the 26 menu areas plus 10 additional XML sections. A CSV export only contains the columns included by its exporter. Full migration requires full XML from each router.
+The [static comparison](conversion-coverage.csv) lists all seven supported CSV layouts and the 26 menu areas plus 12 additional XML sections. A CSV export only contains the columns included by its exporter. Full migration requires full XML from each router.
 
 ### CSV coverage
 
@@ -67,3 +69,26 @@ The CSV table describes accepted headers for seven layouts. The two DHCPv4 layou
 - [pfSense IPv6 interfaces](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/interfaces.php) and [OPNsense 26.7 DHCPv6 client generation](https://github.com/opnsense/core/blob/26.7/src/etc/inc/interfaces.inc) encode delegation sizes as bits below /64. [Kea reservation validation](https://github.com/opnsense/core/blob/26.7/src/opnsense/mvc/app/models/OPNsense/Kea/KeaDhcpv6.php) requires reservation prefixes inside their subnet.
 - [pfSense limiter options](https://github.com/pfsense/pfsense/blob/master/src/etc/inc/shaper.inc) and the [OPNsense shaper template](https://github.com/opnsense/core/blob/26.7/src/opnsense/service/templates/OPNsense/Shaper/dnctl.conf) differ in queue parameters and masks. [OPNsense OpenVPN](https://github.com/opnsense/core/blob/26.7/src/opnsense/mvc/app/models/OPNsense/OpenVPN/OpenVPN.php) renders role-specific TLS direction. [IPsec service configuration](https://github.com/opnsense/core/blob/26.7/src/etc/inc/plugins.inc.d/ipsec.inc) also depends on global settings.
 - Release checks used [OPNsense 26.7 models](https://github.com/opnsense/core/tree/26.7/src/opnsense/mvc/app/models/OPNsense) and the [26.7 restore code](https://github.com/opnsense/core/blob/26.7/src/opnsense/mvc/app/library/OPNsense/Core/Config.php). See [lab validation](LAB-VALIDATION.md) for the boot, traffic and backend checks and their limits.
+
+### DHCPv4 option reference
+
+The numbered-option switch reads pfSense `dhcpd/<interface>/numberoptions/item` and `dhcpd/<interface>/staticmap/numberoptions/item` with `number`, `type` and base64 `value`. It requires network changes, Kea IPv4 and a disabled, automatically generated Kea configuration with the 1.0.5 through 1.0.x option model. The converter links options to a matching subnet or a newly imported reservation by UUID. Clients must request them. The converter leaves forced delivery off.
+
+| Source format | Option codes accepted |
+|---|---|
+| Literal IPv4 address | 4, 5, 7–11, 16, 41, 44, 45, 48, 49, 65, 68–76, 150 |
+| ASCII text or quoted string | 14, 17, 18, 40, 47, 60, 64, 100, 101 |
+| Unsigned 8, 16 and 32-bit integers | 8-bit for 23, 37, 46. 16-bit for 13, 26. 32-bit for 35, 38. |
+| Signed 32-bit integer | 2 |
+| Boolean | 36, 39 |
+| Colon-delimited hex octets | 43 |
+| Site-specific data using the supported types, including signed 8 and 16-bit integers | 224–248, 250–251, 253–254 |
+
+The app encodes integer values in network byte order and limits each option to 255 bytes. Check private code meanings and vendor payloads against the clients. Configure routes, proxy discovery, per-pool options and class-specific behavior separately. The dedicated DNS, domain, NTP, router and boot fields have their own conversions. Repeated codes in the same source scope and collisions with an existing destination link require review.
+
+### Implementation references for service settings
+
+- [pfSense DHCP option form](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/services_dhcp.php), [service generation](https://github.com/pfsense/pfsense/blob/master/src/etc/inc/services.inc) and [OPNsense Kea IPv4 output](https://github.com/opnsense/core/blob/26.7/src/opnsense/mvc/app/models/OPNsense/Kea/KeaDhcpv4.php).
+- [pfSense WAN setup](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/interfaces.php), [OPNsense interface generation](https://github.com/opnsense/core/blob/26.7/src/etc/inc/interfaces.inc) and [Unbound templates](https://github.com/opnsense/core/tree/26.7/src/opnsense/service/templates/OPNsense/Unbound).
+- [pfSense client overrides](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/vpn_openvpn_csc.php), [IPsec generation](https://github.com/pfsense/pfsense/blob/master/src/etc/inc/ipsec.inc), [OPNsense OpenVPN model](https://github.com/opnsense/core/blob/26.7/src/opnsense/mvc/app/models/OPNsense/OpenVPN/OpenVPN.php) and [IPsec models](https://github.com/opnsense/core/tree/26.7/src/opnsense/mvc/app/models/OPNsense/IPsec).
+- [pfSense CRL form](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/system_crlmanager.php), [OPNsense CRL controller](https://github.com/opnsense/core/blob/26.7/src/opnsense/mvc/app/controllers/OPNsense/Trust/Api/CrlController.php) and [OpenVPN revocation lookup](https://github.com/opnsense/core/blob/26.7/src/etc/inc/plugins.inc.d/openvpn.inc).

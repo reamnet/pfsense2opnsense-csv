@@ -41,6 +41,19 @@ The [CSV regression suite](csv_checks.py) reads the reference and runs each [pub
 
 These checks used synthetic inputs. They verify conversion behavior. The native restore and tunnel tests above cover their stated configurations only.
 
+## Additional OPNsense 26.7 service checks
+
+The new [service fixtures](service_checks.py) use synthetic data. The live checks ran on isolated pairs of OPNsense 26.7 virtual machines with no ISP or production LAN attached. Each test started from a lab backup. Some cases required manual service activation after conversion. The 32 native model checks cover the installed model classes. They do not exercise every legacy field or optional plugin.
+
+| Test | Observed result | Remaining checks |
+|---|---|---|
+| Kea IPv4 reservations | After disabling competing DHCP and enabling Kea, a peer received 10.83.0.25, a 180-second lease, both DNS servers, the gateway and the per-device domain and next-server values. The reservation overrode the subnet defaults. Across 49 samples over 48 minutes there were 33 distinct scheduled renewal times. Every sample matched all six lease checks, resolved the test host and received three ping replies. | Test real clients, IPv6 and PXE boot. This test used a MAC reservation. |
+| Unbound | The restored resolver answered a local A query. The generated files included DNSSEC validation, version hiding, key prefetch, strict query name minimisation and TTL bounds of 20 and 3600 seconds. | Check public DNSSEC, upstream access and split DNS. |
+| Linked port forward | A synthetic peer could reach neither ICMP echo nor the UDP forward before activation. After enabling the two imported records, all 11 one-minute samples returned three ping replies and the expected DNS answer on UDP 1053. Direct UDP 53 timed out each time. The generated filter included the source restriction and no-sync. | The lab removed bogon and private-network blocking for test addresses and explicitly enabled a resolver ACL. Preserve the policy required on a real WAN. |
+| PPPoE | After reboot the target created pppoe0, started mpd5 and generated the expected port, provider, synthetic login and MTU. | No ISP authentication, IPv6 delegation or internet connectivity was attempted. |
+| OpenVPN client overrides | With test certificates and the staged overrides enabled in memory, the native lookup returned the intended tunnel address, client route and block flag. The unrelated server lookup returned no client address. | Test an actual session, authentication, routed networks and rejection of blocked clients before cutover. |
+| IPsec and filter options | All 32 native model checks passed for the VPN and policy fixtures, including the new peer-detection, encapsulation and marking fields. | Confirm negotiation, recovery timing and packet markings on the intended hardware. |
+
 ## Repeating the checks
 
 Run `python3 -B test.py` with Python, Chromium and Playwright installed. The [development instructions](README.md#optional-model-checks) describe the optional upstream XML model check. The browser suite includes CSV and XML downloads, field counts, private-data exclusions, collision handling, UUID relations, option reset and a mobile-width sample conversion without network requests. The managed test browser blocked direct file navigation, so the offline layout test loaded the HTML from memory. Full browser XML tests used loopback HTTP.

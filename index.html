@@ -86,16 +86,19 @@ summary{cursor:pointer;font-weight:600}
 <article>
 <div class="grid"></div>
 <details id="options" style="text-align:left"><summary>Migration options · XML backups</summary>
-<p>Use both full backups for network, DNS, firewall, NAT, routing and service settings. Without a destination, you get a migration report and eligible DHCP CSV. CSV input supports only reservations or aliases.</p>
+<p>Use both full backups for network, DNS, firewall, NAT, routing and service settings. Without a destination, you get a migration report and eligible DHCP CSV. CSV input supports seven layouts including reservations, aliases, DNS hosts, gateways and routes.</p>
 <fieldset><legend>Network and addressing</legend>
 <label><input type="checkbox" id="identity"> Replace identity and NTP settings, append system DNS servers</label>
 <label><input type="checkbox" id="network"> Apply static IPv4 and IPv6 or WAN DHCP, add IP aliases and DHCP pools</label>
 <label><input type="checkbox" id="useUnbound"> Send Dnsmasq host overrides to Unbound</label>
+<label><input type="checkbox" id="resolverSettings"> Apply Unbound DNSSEC, hardening, static registration, local zone and cache settings</label>
 <label><input type="checkbox" id="publishHosts"> Enable imported host overrides on an already active Unbound resolver</label>
 <p>Check which service answers on port 53. A Dnsmasq record on port 53053 may be invisible to clients using Unbound.</p>
+<label><input type="checkbox" id="pppoe"> Replace DHCP WAN with single-port PPPoE including credentials (requires network changes, can dial on restore)</label>
 <label><input type="checkbox" id="dynamic6"> Apply WAN DHCPv6 or SLAAC and tracked prefixes (requires network changes)</label>
 <label><input type="checkbox" id="kea4"> Use Kea for DHCPv4 (CSV needs interface and a destination subnet)</label>
 <label><input type="checkbox" id="ha"> Import CARP identities and passwords, and proxy ARP (isolated targets only)</label>
+<label><input type="checkbox" id="customDhcp"> Transfer selected numbered DHCPv4 options to disabled Kea (requires network changes and Kea IPv4, may include sensitive data)</label>
 <label><input type="checkbox" id="newKea"> Create missing subnets on disabled Kea services for static interfaces</label>
 <label><input type="checkbox" id="replacePool"> Replace a single untagged Dnsmasq IPv4 pool per interface</label>
 <label><input type="checkbox" id="assignVlan"> Create missing VLAN OPT assignments and preserve their enabled state</label>
@@ -107,7 +110,7 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="dashboard"> Set the root dashboard if empty</label>
 <label><input type="checkbox" id="accounts"> Create disabled local accounts and groups without passwords or permissions</label>
 <label><input type="checkbox" id="tuning"> Add supported kernel tunables (check hardware compatibility)</label>
-<label><input type="checkbox" id="trust"> Import certificates and CA trust from this source</label>
+<label><input type="checkbox" id="trust"> Import certificates, CA trust and signed revocation list snapshots</label>
 </fieldset><fieldset><legend>Private keys and credentials</legend>
 <label><input type="checkbox" id="keys"> Include WireGuard, OpenVPN TLS and certificate private keys</label>
 <label><input type="checkbox" id="credentials"> Include OpenVPN client passwords and IPsec shared secrets in plain text</label>
@@ -357,16 +360,16 @@ const checklist={
   "voucher": "Captive Portal Vouchers · Separate JSON plan with zone, roll, issued count and duration. Check remaining tickets and reissue codes. No live sessions or original codes transfer.",
   "widgets": "Dashboard Widgets · Optional root dashboard layout if empty. Common widgets only, arranged on a new grid. Check per-user layouts manually.",
   "dnsmasq": "DNS Forwarder · Multiple addresses per host, CNAMEs and plain domain forwarding. Check service bindings, existing records and advanced options.",
-  "unbound": "DNS Resolver · A and AAAA host overrides, aliases, plain and TLS domain forwards, disabled network access lists. Review DNSSEC, automatic ACLs, wildcard records and service bindings.",
-  "dhcpd": "DHCP Server · IPv4 reservations, domains, multiple pools, default leases and selected DNS, gateway, time and boot options. Dnsmasq can replace one plain pool with consent. Kea can create static subnets on a disabled service. Review custom options, exclusions and bindings.",
+  "unbound": "DNS Resolver · A and AAAA overrides, aliases, plain and TLS forwards and disabled network ACLs. Optional DNSSEC, static registration, hardening, local zone policy, TTL and cache settings. Verify upstream trust, automatic ACLs, wildcard records and listener bindings.",
+  "dhcpd": "DHCP Server · IPv4 reservations, pools, leases and selected DNS, gateway, time and boot options. Dnsmasq can replace one plain pool with consent. Kea supports MAC or hex client ID reservations, host and subnet settings, optional numbered options and new static subnets on disabled services. Review exclusions, unhandled option codes and bindings.",
   "dhcpdv6": "DHCPv6 Server · Kea DUID reservations, suffixes on matching static /64 links, address and delegated pools, in-subnet reservation prefixes, leases and DNS. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources.",
   "dyndnses": "Dynamic DNS · Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. Check provider authentication, API tokens and address detection.",
-  "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, states, limits, TCP flags, tags, schedules, gateways and limiters. Review ordering, implicit access, associations, policy routing and skipped advanced options.",
-  "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN DHCP, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Destination physical names stay in place. Verify DUID, ISP requirements, PPPoE, interface roles and gateway status.",
-  "ipsec": "IPsec · Disabled fixed-peer IKE connections with ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, DPD delay, rekey timers and explicit start and close actions. Verify service activation, routes, lifetimes, NAT and EAP.",
+  "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, states, limits, TCP flags, tags, schedules, gateways, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
+  "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
+  "ipsec": "IPsec · Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP.",
   "dnshaper": "Limiters · Disabled pipes with fixed rates, packet queue limits, delays, buckets, host masks, scheduler choices, CoDel and FQ-CoDel settings, weighted queues and selected rule links. Rebuild classifiers and check schedules, dual-family masks, PIE parameters and latency.",
   "nat": "NAT · Disabled IPv4 and IPv6 forwards, port ranges, embedded pass and matching linked pass rules. Outbound address and port translation, subnet 1:1 and IPv6 prefix translation. Check NAT mode, rule order, reflection and unmatched links.",
-  "openvpn": "OpenVPN · Disabled TLS clients and servers with CA and certificate links, IPv4 and IPv6 networks, routes, topology, ciphers, digest, keepalive, DNS, NTP and selected flags. Optional TLS keys and passwords. Review authentication, custom options, nonstandard key directions and shared-key designs.",
+  "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Optional TLS keys and passwords. Review authentication, default overrides, custom directives, key directions and shared-key designs.",
   "installedpackages": "Package Manager · WireGuard tunnel and peer keys, assigned or package addresses, MTU, endpoint, keepalive and UUID links. Optional OPT assignment, routes and activation with key validation. Review policy, DNS and default routes. Other plugins require separate setup.",
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
   "cron": "Scheduled Tasks · Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded.",
@@ -379,7 +382,7 @@ const checklist={
   "vlans": "VLANs · 802.1Q tags and priorities on mapped parents. Optionally create missing OPT assignments with the source enabled state. Check trunk and switch settings.",
   "wol": "Wake-on-LAN · Saved MAC entries on mapped interfaces with os-wol installed.",
   "gateways": "Disabled IPv4 and IPv6 next hops, selected monitor parameters, weights, thresholds and failover groups. Review active status, default routes and policy routing.",
-  "ca": "Optional base64 PEM authorities. Verify fingerprints, issuer order and trust. CA signing keys stay excluded.",
+  "ca": "Optional PEM authorities with parent-first issuer resolution. Verify fingerprints, chains and trust. CA signing keys stay excluded.",
   "cert": "Optional base64 PEM certificates and selected private keys. Verify key pairs and rebind services manually.",
   "virtualip": "Optional IP aliases, simple proxy ARP and CARP with VHID, advertisements and password. Verify failover, peers, ranges, address conflicts and synchronization in isolation.",
   "bridges": "Opt-in bridges on assigned OPT ports, STP or RSTP member settings, timers, private and static ports. Verify filtering and loops, custom port costs, priorities and mirror ports.",
@@ -387,7 +390,9 @@ const checklist={
   "dhcrelay": "Disabled IPv4 relays with multiple mapped interfaces, a shared server list and agent option. Check for DHCP service conflicts and CARP dependencies.",
   "schedules": "Weekly and month/day time ranges. Verify timezone, daylight saving, date boundaries and rule associations.",
   "ifgroups": "Interface groups with assigned members and references from disabled firewall rules. Verify group ordering and membership.",
-  "dhcrelay6": "Disabled IPv6 relays with multiple interfaces, server lists and relay agent option. Check competing servers, interface scope and CARP dependencies."
+  "dhcrelay6": "Disabled IPv6 relays with multiple interfaces, server lists and relay agent option. Check competing servers, interface scope and CARP dependencies.",
+  "ppps": "Optional single-port WAN PPPoE with provider, credentials and selected link settings on a clean DHCP WAN. May dial on restore. Verify ISP settings and physical assignment. Rebuild multilink, VLAN, reset schedules and advanced PPP settings.",
+  "crl": "Optional base64 PEM revocation list snapshot per issuer with OpenVPN references. Verify signature, issuer, expiry and update process. Rebuild internal issuance and revocation management."
 };
 for(const [key,description] of Object.entries(checklist)){
   show('p',key+' · '+description,$('#coverage'));
@@ -453,11 +458,14 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
   }
   const model=(parent,name)=>child(parent,name)?.hasAttribute('version')?child(parent,name):null;
   const dns=model(root,'dnsmasq'), firewall=child(op,'Firewall');
-  function record(selector,title,fn){
-    src.querySelectorAll(':scope > '+selector).forEach((n,i)=>{
+  function record(selector,title,fn,order){
+    const nodes=src.querySelectorAll(':scope > '+selector);
+    const entries=Array.from(nodes.entries());
+    (order?order(entries):entries).forEach(([i,n])=>{
+      if(title.startsWith('Kea ')&&!n.childElementCount&&!n.textContent.trim()&&n.nodeName!=='staticmap') return;
       if(title==='IPv6 interface'&&dynamic6.includes(n.parentElement)) return;
       if(title==='Link settings'&&(wgAssigned(n)||!['mtu','mss','descr'].some(k=>get(n,k)))) return;
-      if(title==='Interface'&&wgAssigned(n)||title==='IPv6 interface'&&wgAssigned(n.parentElement)) return;
+      if(title==='Interface'&&(wgAssigned(n)||needsPPP&&n===pppWan)||title==='IPv6 interface'&&wgAssigned(n.parentElement)) return;
       const id=title+' #'+(i+1);
       try{
         check(root,'requires a destination XML backup');
@@ -769,6 +777,52 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     mark(n,'if','descr','enable');
     added.push('VLAN assignment · '+id+' → '+nic);
   }
+  // The WAN changes only after the entire single-port profile has passed validation.
+  const pppWan=child(child(src,'interfaces'),'wan');
+  const needsPPP=get(pppWan,'ipaddr')==='pppoe';
+  if(needsPPP) record('interfaces > wan','PPPoE WAN',n=>{
+    opt();
+    requireOpt('pppoe','WAN PPPoE replacement including credentials');
+    const dest=child(interfaces,'wan'),physical=get(dest,'if'),name=get(n,'if');
+    const links=children(child(src,'ppps'),'ppp').filter(r=>get(r,'if')===name);
+    check(links.length===1&&/^pppoe(?:0|[1-9]\d{0,2})$/.test(name)&&flag(n,'enable')==='1','requires a unique enabled WAN PPPoE profile');
+    const p=links[0],id=name.slice(5),sourcePort=get(p,'ports');
+    const physicalPort=v=>/^[a-z][a-z0-9]{0,12}\d$/.test(v)&&!/^(?:lo|vlan|ppp|lagg|bridge|gif|gre|wg|tun|ovpn|tap|enc)/.test(v);
+    check(get(p,'type')==='pppoe'&&get(p,'ptpid')===id&&physicalPort(sourcePort)&&!vlanNames.has(sourcePort)&&
+      !assignments.some(i=>get(i,'if')===sourcePort)&&!spare.has(sourcePort),'requires a dedicated physical source port without VLAN encapsulation');
+    check(physicalPort(physical)&&get(dest,'ipaddr')==='dhcp'&&flag(dest,'enable')==='1'&&
+      ['','none'].includes(get(dest,'gateway'))&&!get(dest,'dhcphostname')&&!get(dest,'adv_dhcp_config_advanced')&&
+      !children(child(root,'vlans'),'vlan').some(v=>get(v,'if')===physical)&&
+      !children(child(root,'ppps'),'ppp').some(row=>get(row,'if')===name||get(row,'ptpid')===id||get(row,'ports').split(',').includes(physical)),
+      'requires an enabled plain DHCP WAN with an unused PPP identifier and no VLANs');
+    check(!get(p,'hostuniq')&&!get(p,'pppoe-reset-type')&&!get(p,'mrru')&&!get(p,'localip')&&!get(p,'gateway'),
+      'custom session, reset, multilink or static parameters require manual PPPoE setup');
+    const username=child(p,'username')?.textContent||'',password=get(p,'password'),provider=get(p,'provider');
+    let decoded;
+    try{ decoded=atob(password) }catch{ throw Error('invalid encoded PPPoE password') }
+    check(/^[a-zA-Z0-9._+@=-]{1,128}$/.test(username)&&/^[a-zA-Z0-9._+@=!%:,~-]{1,128}$/.test(decoded)&&
+      btoa(decoded)===password&&!/^\*+$/.test(decoded)&&/^[a-zA-Z0-9._-]{0,64}$/.test(provider),
+      'missing or unsupported PPPoE credentials or provider, enter manually');
+    const fields={type:'pppoe',ptpid:id,if:name,ports:physical,username,password,provider,descr:get(p,'descr')};
+    for(const k of ['mtu','mru']){
+      if(!get(p,k)) continue;
+      check(positive(get(p,k),1492)&&+get(p,k)>=576,'check PPPoE '+k);
+      fields[k]=get(p,k);
+    }
+    if(flag(p,'tcpmssfix')==='1') fields.tcpmssfix='1';
+    if(flag(p,'ondemand')==='1'){
+      check(positive(get(p,'idletimeout'),86400),'invalid PPPoE idle timeout');
+      fields.ondemand='1';
+      fields.idletimeout=get(p,'idletimeout');
+    }
+    const profile=append(ensure(root,'ppps'),'ppp');
+    for(const [k,v] of Object.entries(fields)) append(profile,k).textContent=v;
+    ensure(dest,'ipaddr').textContent='pppoe';
+    ensure(dest,'if').textContent=name;
+    child(dest,'subnet')?.remove();
+    mark(p,...Object.keys(fields));
+    return [physical+' → '+name+' · WAN can dial on restore, verify ISP and IPv6','if ipaddr enable'];
+  });
   if(opts.linkSettings) record('interfaces > *','Link settings',n=>{
     const id=n.nodeName,dest=child(interfaces,id);
     check(device(id)&&!wgAssigned(n),'verify the destination port first');
@@ -994,6 +1048,51 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       });
     }
   }
+  if(opts.resolverSettings) record('unbound','Resolver options',n=>{
+    const modelNode=model(op,'unboundplus');
+    check(modelNode&&flag(n,'enable')==='1','requires active source resolver and Unbound target model');
+    const general={},advanced={},keys=[];
+    const settings=[
+      ['dnssec',general],['regdhcpstatic',general],['hideidentity',advanced],['hideversion',advanced],
+      ['prefetch',advanced],['prefetchkey',advanced],['dnssecstripped',advanced],['aggressivensec',advanced],
+      ['qname-minimisation-strict',advanced,'qnameminstrict']
+    ];
+    for(const [key,bucket,field=key] of settings){
+      if(!child(n,key)) continue;
+      const value=get(n,key).toLowerCase();
+      if(!['','1','on','yes','true','enabled'].includes(value)) continue;
+      bucket[field]='1';
+      keys.push(key);
+    }
+    const probing=get(n,'infra_keep_probing');
+    if(['enabled','disabled'].includes(probing)){
+      advanced.infrakeepprobing=probing==='enabled'?'1':'0';
+      keys.push('infra_keep_probing');
+    }
+    const zone=get(n,'system_domain_local_zone_type');
+    if(['transparent','typetransparent','static','refuse','deny','inform','inform_deny','nodefault'].includes(zone)){
+      general.local_zone_type=zone;
+      keys.push('system_domain_local_zone_type');
+    }
+    const limits={outgoing_num_tcp:[1,1024],incoming_num_tcp:[1,1024],num_queries_per_thread:[1,8192],
+      jostle_timeout:[1,60000],cache_max_ttl:[1,604800],cache_min_ttl:[0,86400],infra_host_ttl:[1,86400],
+      infra_cache_numhosts:[1,100000],unwanted_reply_threshold:[0,10000000],log_verbosity:[0,2]};
+    for(const [key,[min,max]] of Object.entries(limits)){
+      const value=get(n,key);
+      if(!value) continue;
+      check((value==='0'&&min===0||positive(value,max)&&+value>=min),'out of range '+key);
+      advanced[key.replaceAll('_','')]=value;
+      keys.push(key);
+    }
+    const old=child(modelNode,'advanced');
+    const low=advanced.cacheminttl??get(old,'cacheminttl'),high=advanced.cachemaxttl??get(old,'cachemaxttl');
+    check(!high||+low<=+high,'minimum cache TTL exceeds maximum');
+    check(keys.length,'no supported resolver options');
+    for(const [group,data] of [['advanced',advanced],['general',general]]){
+      for(const [key,value] of Object.entries(data)) ensure(ensure(modelNode,group),key).textContent=value;
+    }
+    return [keys.length+' settings · check local DNS, lease registration and DNSSEC validation',keys.join(' ')];
+  });
   for(const service of ['unbound','dnsmasq']){
     record(service+' > hosts',service+' override',n=>{
       const host=get(n,'host'),zone=get(n,'domain'),descr=get(n,'descr');
@@ -1404,13 +1503,19 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     check(device(id)&&candidates.length===1&&uuid(candidates[0]),'configure a matching Kea IPv'+family+' subnet on '+id);
     return [backend,candidates[0]];
   }
+  const reservations4=new WeakMap();
   if(opts.kea4) record('dhcpd > * > staticmap','Kea DHCPv4',n=>{
-    const id=n.parentElement.nodeName,ip=get(n,'ipaddr'),mac=get(n,'mac').toLowerCase().replaceAll('-',':'),hostname=get(n,'hostname');
-    check(ipv4(ip)&&/^([a-f0-9]{2}:){5}[a-f0-9]{2}$/.test(mac)&&!(parseInt(mac,16)&1)&&mac!=='00:00:00:00:00:00'&&(!hostname||label(hostname))&&!child(n,'disabled'),'invalid or disabled reservation');
+    const id=n.parentElement.nodeName,ip=get(n,'ipaddr'),mac=get(n,'mac').toLowerCase().replaceAll('-',':');
+    const cid=get(n,'cid').toLowerCase(),hostname=get(n,'hostname');
+    check(ipv4(ip)&&(!hostname||label(hostname))&&!child(n,'disabled'),'invalid or disabled reservation');
+    const field=mac?'hw_address':'client_id',identity=mac||cid;
+    check(mac?/^([a-f0-9]{2}:){5}[a-f0-9]{2}$/.test(mac)&&!(parseInt(mac,16)&1)&&mac!=='00:00:00:00:00:00':
+      /^(?:[a-f0-9]{2}:){1,254}[a-f0-9]{2}$/.test(cid),'requires a unicast MAC or colon-separated hexadecimal client ID');
     const [backend,subnet]=subnetFor(4,id,ip);
     check(!children(child(backend,'reservations'),'reservation').some(r=>get(r,'ip_address')===ip),'duplicate address');
-    insert(backend,'reservation',{subnet:uuid(subnet),ip_address:ip,hw_address:mac,hostname,description:get(n,'descr')},['hw_address','subnet'],'reservations');
-    return [id+' '+ip,'ipaddr mac hostname descr'];
+    const row=insert(backend,'reservation',{subnet:uuid(subnet),ip_address:ip,[field]:identity,hostname,description:get(n,'descr')},[field,'subnet'],'reservations');
+    reservations4.set(n,row);
+    return [id+' '+ip,'ipaddr hostname descr '+(mac?'mac':'cid')];
   });
   function ipv6Text(value){
     const hex=value.toString(16).padStart(32,'0');
@@ -1495,6 +1600,110 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     used.add(n);
     return [network+' · verify delegated route',''];
   });
+  // ISC DHCP stores text representations as base64. Kea's hex field takes wire bytes.
+  function optionHex(code,type,encoded){
+    check(encoded.length<=1024,'oversize numbered option');
+    let raw;
+    try{raw=atob(encoded)}catch{throw Error('invalid numbered option encoding')}
+    check(raw&&btoa(raw)===encoded,'invalid numbered option encoding');
+    const hex=n=>n.toString(16).padStart(2,'0');
+    const bytes=s=>Array.from(s,c=>hex(c.charCodeAt(0))).join('');
+    const expected=[4,5,7,8,9,10,11,16,41,44,45,48,49,65,68,69,70,71,72,73,74,75,76,150].includes(code)?'ip-address':
+      [14,17,18,40,47,60,64,100,101].includes(code)?'text':
+      [23,37,46].includes(code)?'unsigned integer 8':[13,26].includes(code)?'unsigned integer 16':
+      [35,38].includes(code)?'unsigned integer 32':code===2?'signed integer 32':
+      [36,39].includes(code)?'boolean':code===43?'string':'';
+    check(expected||code>=224&&code<=254&&![249,252].includes(code),'unsupported or reserved numbered option');
+    if(expected==='text'&&type==='string') check(/^"[^"]+"$/.test(raw),'expected quoted string');
+    else check(!expected||expected===type,'unexpected option type for code');
+    if(type==='ip-address'){
+      check(ipv4(raw),'numbered address must be literal IPv4');
+      return raw.split('.').map(part=>hex(+part)).join('');
+    }
+    if(type==='boolean'){
+      check(['true','false','on','off'].includes(raw),'invalid boolean');
+      return ['true','on'].includes(raw)?'01':'00';
+    }
+    const integer=/^(signed|unsigned) integer (8|16|32)$/.exec(type);
+    if(integer){
+      const bits=+integer[2],size=2**bits,min=integer[1]==='signed'?-size/2:0;
+      check(/^-?(0|[1-9]\d*)$/.test(raw)&&+raw>=min&&+raw<min+size,'invalid integer');
+      check(code!==26||+raw>=68,'invalid IPv4 MTU');
+      check(code!==46||[1,2,4,8].includes(+raw),'invalid NetBIOS node type');
+      check(![23,37].includes(code)||+raw>0,'invalid TTL');
+      return ((+raw+size)%size).toString(16).padStart(bits/4,'0');
+    }
+    if(type==='string'&&/^[a-f\d]{2}(:[a-f\d]{2})*$/i.test(raw)) return raw.replaceAll(':','').toLowerCase();
+    if(type==='string'&&code!==43&&/^"[^"]+"$/.test(raw)) raw=raw.slice(1,-1);
+    else check(type==='text','unsupported option encoding');
+    check(/^[\x20-\x7e]+$/.test(raw)&&!raw.includes('"')&&!raw.includes('\\'),'expected plain ASCII text');
+    return bytes(raw);
+  }
+  if(opts.kea4&&opts.customDhcp){
+    for(const host of [false,true]){
+      record('dhcpd > * > '+(host?'staticmap > ':'')+'numberoptions > item','Kea numbered option',n=>{
+        opt();
+        const scope=n.parentElement.parentElement,id=(host?scope.parentElement:scope).nodeName;
+        const backend=model(kea,'dhcp4'),general=child(backend,'general');
+        check(backend&&/^1\.0\.(?:[5-9]|\d{2,})$/.test(backend.getAttribute('version'))&&
+          get(general,'enabled')!=='1'&&get(general,'manual_config')!=='1','requires disabled Kea DHCPv4 1.0.5+ without manual configuration');
+        const dest=host?reservations4.get(scope):subnetFor(4,id,get(child(interfaces,id),'ipaddr'))[1];
+        check(dest&&get(dest,'option_data_autocollect')!=='1','requires a matching manual subnet or migrated reservation');
+        const code=get(n,'number');
+        check(positive(code,254)&&children(n.parentElement,'item').filter(row=>get(row,'number')===code).length===1,
+          'invalid or repeated option number');
+        const links=get(dest,'option').split(',').filter(Boolean);
+        const existing=children(child(backend,'options'),'option');
+        for(const ref of links){
+          const prior=existing.find(row=>uuid(row)===ref);
+          check(prior&&get(prior,'code')!==code,'conflicting or unresolved existing option');
+        }
+        const data=optionHex(+code,get(n,'type'),get(n,'value'));
+        check(data.length<=510,'option exceeds 255 bytes');
+        const description='Migrated '+(host?get(dest,'ip_address'):id)+' option '+code;
+        const row=insert(backend,'option',{code,encoding:'hex',data,force:'0',description},['description'],'options');
+        ensure(dest,'option').textContent=[...links,uuid(row)].join(',');
+        return [description+' · inspect before enabling','number type value'];
+      });
+    }
+  }
+  const kea4Options=new Map([
+    ['dnsserver','domain_name_servers'],['ntpserver','ntp_servers'],['gateway','routers'],
+    ['domain','domain_name'],['domainsearchlist','domain_search'],['tftp','tftp_server_name'],
+    ['filename','boot_file_name'],['nextserver','next_server']
+  ]);
+  function keaOption(n,dest,family){
+    const k=n.nodeName,field=family===6?'dns_servers':kea4Options.get(k);
+    let value=n.textContent.trim();
+    if(k==='domainsearchlist'){
+      const domains=value.split(/[,;\s]+/).filter(Boolean);
+      check(domains.length&&domains.every(domain),'invalid search domains');
+      value=[...new Set(domains)].join(',');
+    }else{
+      check(k==='domain'?domain(value):k==='tftp'?address(value):k==='filename'?/^[a-z0-9_./-]+$/i.test(value):
+        family===4?ipv4(value):ip6(value)!==null,'invalid '+k);
+    }
+    const direct=k==='nextserver';
+    if(direct||k==='filename') check(flag(n.parentElement,'netboot')==='1','network boot is off, verify boot options manually');
+    const container=direct?dest:child(dest,'option_data');
+    const previous=get(container,field).split(',').filter(Boolean);
+    check(!previous.length||['dnsserver','ntpserver'].includes(k)&&!previous.includes(value),'option already present');
+    ensure(container||ensure(dest,'option_data'),field).textContent=[...previous,value].join(',');
+    used.add(n);
+    if(direct||k==='filename') mark(n.parentElement,'netboot');
+    return [value,''];
+  }
+  if(opts.kea4){
+    for(const [key,field] of kea4Options){
+      record('dhcpd > * > staticmap > '+key,'Kea reservation '+field,n=>{
+        opt();
+        const dest=reservations4.get(n.parentElement);
+        check(dest,'requires a converted Kea reservation');
+        const [value]=keaOption(n,dest,4);
+        return [get(dest,'ip_address')+' · '+value,''];
+      });
+    }
+  }
   for(const family of [4,6]){
     if(family===4&&!opts.kea4) continue;
     const scope=family===4?'dhcpd':'dhcpdv6';
@@ -1507,22 +1716,15 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       used.add(n);
       return [id+' '+value+' seconds',''];
     });
-    const specs=family===4?[['dnsserver','domain_name_servers'],['ntpserver','ntp_servers'],['gateway','routers'],['domain','domain_name'],['domainsearchlist','domain_search'],['tftp','tftp_server_name'],['filename','boot_file_name']]:[['dnsserver','dns_servers']];
+    const specs=family===4?kea4Options:[['dnsserver','dns_servers']];
     for(const [sourceKey,targetKey] of specs){
       record(scope+' > * > '+sourceKey,'Kea '+targetKey,n=>{
         opt();
         const id=n.parentElement.nodeName;
         const ip=get(child(interfaces,id),family===4?'ipaddr':'ipaddrv6');
         const subnet=subnetFor(family,id,ip)[1];
-        const value=n.textContent.trim();
-        check(sourceKey==='domain'?domain(value):sourceKey==='domainsearchlist'?value.split(',').every(domain):
-          sourceKey==='tftp'?address(value):sourceKey==='filename'?/^[a-z0-9_./-]+$/i.test(value):family===4?ipv4(value):ip6(value)!==null,'invalid subnet option');
         check(get(subnet,'option_data_autocollect')!=='1','destination automatically collects options');
-        const options=ensure(subnet,'option_data'),field=ensure(options,targetKey);
-        const previous=field.textContent.split(',').filter(Boolean);
-        check(!previous.length||['dnsserver','ntpserver'].includes(sourceKey)&&!previous.includes(value),'option already present');
-        field.textContent=[...previous,value].join(',');
-        used.add(n);
+        const [value]=keaOption(n,subnet,family);
         return [id+' '+value,''];
       });
     }
@@ -1572,20 +1774,42 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     members.forEach(m=>used.add(m));
     return [name+' · '+ids.length+' members, assign privileges manually','name description'];
   });
+  const pem=(s,kind)=>{
+    try{
+      const decoded=atob(s).trim();
+      return new RegExp('^-----BEGIN ('+kind+')-----[\\r\\n]+[a-zA-Z0-9+/=\\r\\n]+-----END \\1-----$').test(decoded);
+    }catch{return false}
+  };
+  // Keep source record numbers in the report while loading issuers before their children.
+  function issuerOrder(entries){
+    const childrenByIssuer=new Map(),ordered=[],seen=new Set();
+    const ids=new Set(entries.map(([,n])=>get(n,'refid')));
+    for(const entry of entries){
+      const parent=get(entry[1],'caref');
+      if(!parent||!ids.has(parent)) ordered.push(entry);
+      else{
+        if(!childrenByIssuer.has(parent)) childrenByIssuer.set(parent,[]);
+        childrenByIssuer.get(parent).push(entry);
+      }
+    }
+    for(const [i,n] of ordered){
+      seen.add(i);
+      const id=get(n,'refid');
+      for(const child of childrenByIssuer.get(id)||[]) ordered.push(child);
+      childrenByIssuer.delete(id);
+    }
+    // Cycles have no available parent and will fail issuer validation.
+    return ordered.concat(entries.filter(([i])=>!seen.has(i)));
+  }
   for(const tag of ['ca','cert']){
     record(tag,tag==='ca'?'Certificate authority':'Certificate',n=>{
       requireOpt('trust','certificates and trust');
       const refid=get(n,'refid'),crt=get(n,'crt'),caref=get(n,'caref');
       check(/^[0-9a-f]{13}$/.test(refid)&&crt,'missing certificate or reference');
-      const pem=(s,kind)=>{
-        try{
-          const decoded=atob(s).trim();
-          return new RegExp('^-----BEGIN ('+kind+')-----[\\r\\n]+[a-zA-Z0-9+/=\\r\\n]+-----END \\1-----$').test(decoded);
-        }catch{return false}
-      };
       check(pem(crt,'CERTIFICATE'),'expected base64 PEM certificate');
       check(![...children(root,'ca'),...children(root,'cert')].some(c=>get(c,'refid')===refid||get(c,'crt')===crt),'duplicate certificate or ID');
-      check(!caref||children(root,'ca').some(c=>get(c,'refid')===caref),'missing issuer, import parent CA first');
+      check(children(src,tag).filter(row=>get(row,'refid')===refid).length===1,'ambiguous certificate ID');
+      if(caref) check(certificate('ca',caref),'invalid issuer');
       const fields={refid,crt,caref,descr:get(n,'descr')||refid};
       // CA signing keys stay off the destination.
       if(tag==='cert'&&opts.keys&&get(n,'prv')){
@@ -1594,8 +1818,18 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       }
       append(root,tag,fields);
       return [refid+(fields.prv?' with private key':' public only'),Object.keys(fields).join(' ')];
-    });
+    },tag==='ca'?issuerOrder:null);
   }
+  record('crl','Certificate revocation list',n=>{
+    requireOpt('trust','certificates and trust');
+    const refid=get(n,'refid'),caref=get(n,'caref'),text=get(n,'text'),descr=get(n,'descr')||refid;
+    check(/^[0-9a-f]{13}$/.test(refid)&&certificate('ca',caref),'missing list ID or issuer');
+    check(pem(text,'X509 CRL')&&/^[^\r\n]{1,255}$/.test(descr),'requires a signed PEM revocation list and valid description');
+    const conflicts=c=>get(c,'caref')===caref||get(c,'refid')===refid;
+    check(children(src,'crl').filter(conflicts).length===1&&!children(root,'crl').some(conflicts),'duplicate revocation list or issuer');
+    append(root,'crl',{refid,caref,text,descr,crlmethod:'existing'});
+    return [refid+' · static snapshot, verify signature and next update before use','refid caref text descr'];
+  });
   const credential=(n,k)=>child(n,k)?.textContent||'';
   function certificate(tag,id){
     if(!id||id==='none') return null;
@@ -1632,6 +1866,38 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     for(const ip of ips) mark(ip,'dir','ip','sn');
     return [description+' · disabled, verify exemptions, authentication and rules',keys.join(' ')];
   });
+  const vpnIds=new Map(),sourceServers=children(child(src,'openvpn'),'openvpn-server');
+  function serverOptions(n,fields,keys,override=false){
+    for(const [prefix,count] of [['dns_server',4],['ntp_server',2],['wins_server',2]]){
+      if(prefix==='wins_server'&&!override) continue;
+      const ips=[];
+      for(let i=1;i<=count;i++){
+        const k=prefix+i,ip=get(n,k);
+        if(!ip) continue;
+        check(isIP(ip),'invalid '+k);
+        ips.push(ip);
+        keys.push(k);
+      }
+      if(ips.length) fields[prefix+'s']=[...new Set(ips)].join(',');
+    }
+    if(get(n,'dns_domain')){
+      check(domain(get(n,'dns_domain')),'invalid dns_domain');
+      fields.dns_domain=get(n,'dns_domain');
+      keys.push('dns_domain');
+    }
+    if(!override&&get(n,'maxclients')){
+      check(positive(get(n,'maxclients')),'invalid maxclients');
+      fields.maxclients=get(n,'maxclients');
+      keys.push('maxclients');
+    }
+    const redirect=[];
+    for(const [k,value] of [['gwredir','def1'],['gwredir6','ipv6']]){
+      if(!child(n,k)) continue;
+      if(['1','yes','true','on','enabled'].includes(get(n,k))) redirect.push(value);
+      keys.push(k);
+    }
+    if(redirect.length) fields.redirect_gateway=redirect.join(',');
+  }
   for(const role of ['client','server']){
     record('openvpn > openvpn-'+role,'OpenVPN '+role,n=>{
       const vpn=model(op,'OpenVPN'),proto=get(n,'protocol')||'udp4',dev_type=get(n,'dev_mode')||'tun';
@@ -1648,6 +1914,16 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       const fields={enabled:'0',role,proto,dev_type,vpnid,ca:get(ca,'refid'),description:get(n,'description')||'Migrated '+role+' '+vpnid};
       if(cert) fields.cert=get(cert,'refid');
       const keys=['protocol','dev_mode','description','caref','certref'];
+      const crlref=get(n,'crlref');
+      if(crlref){
+        const match=c=>get(c,'refid')===crlref;
+        const lists=children(root,'crl').filter(match),originals=children(src,'crl').filter(match);
+        check(lists.length===1&&get(lists[0],'caref')===fields.ca&&pem(get(lists[0],'text'),'X509 CRL')&&
+          (!originals.length||originals.length===1&&get(originals[0],'caref')===fields.ca&&get(originals[0],'text')===get(lists[0],'text')),
+          'missing or conflicting revocation list, verify issuer and signed snapshot');
+        fields.crl=crlref;
+        keys.push('crlref');
+      }
       if(server){
         Object.assign(fields,{server:net,server_ipv6:v6,port:p});
         keys.push('tunnel_network','tunnel_networkv6','local_port');
@@ -1704,23 +1980,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
         {route_no_pull:'route-nopull',route_no_exec:'route-noexec'});
       if(server){
         vpnFlags('various_push_flags',{push_blockoutsidedns:'block-outside-dns',push_register_dns:'register-dns'});
-        for(const [prefix,count] of [['dns_server',4],['ntp_server',2]]){
-          const ips=[];
-          for(let i=1;i<=count;i++){
-            const k=prefix+i,ip=get(n,k);
-            if(!ip) continue;
-            check(isIP(ip),'invalid '+k);
-            ips.push(ip);
-            keys.push(k);
-          }
-          if(ips.length) fields[prefix+'s']=[...new Set(ips)].join(',');
-        }
-        for(const [key,valid] of [['dns_domain',domain],['maxclients',positive]]){
-          if(!get(n,key)) continue;
-          check(valid(get(n,key)),'invalid '+key);
-          fields[key]=get(n,key);
-          keys.push(key);
-        }
+        serverOptions(n,fields,keys);
       }
       if(get(n,'ping_method')==='keepalive'){
         const interval=get(n,'keepalive_interval'),timeout=get(n,'keepalive_timeout');
@@ -1753,13 +2013,59 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
           append(bucket,'StaticKey',{mode,key,description:fields.description});
         ensure(instance,'tls_key').textContent=uuid(tls);
       }
+      const sourceId=get(n,'vpnid');
+      if(server&&positive(sourceId)&&sourceServers.filter(s=>get(s,'vpnid')===sourceId).length===1){
+        vpnIds.set(sourceId,uuid(instance));
+        keys.push('vpnid');
+      }
       const review=[];
+      if(fields.redirect_gateway) review.push('default routes');
       if(cert&&!get(cert,'prv')) review.push('private key');
       if(get(n,'tls')&&!key) review.push('TLS key');
       if(get(n,'auth_user')&&!fields.username) review.push('password');
       return [role+' '+proto+' '+p+' · disabled, verify '+[...review,'authentication','TLS direction'].join(', '),keys.join(' ')];
     });
   }
+  record('openvpn > openvpn-csc','OpenVPN client override',n=>{
+    const vpn=model(op,'OpenVPN'),name=get(n,'common_name');
+    check(vpn&&/^[a-z0-9_@][a-z0-9._@ -]{0,127}$/i.test(name)&&name!=='DEFAULT','missing model or unsupported common name');
+    const requested=get(n,'server_list');
+    // Never expand an all-servers override to unrelated servers on the destination.
+    const ids=requested?requested.split(',').map(s=>s.trim()):sourceServers.map(s=>get(s,'vpnid'));
+    check(ids.length&&ids.every(id=>vpnIds.has(id))&&new Set(ids).size===ids.length,'requires unique, converted source servers');
+    const fields={enabled:'0',servers:ids.map(id=>vpnIds.get(id)).join(','),common_name:name,
+      block:flag(n,'block'),push_reset:flag(n,'push_reset'),description:get(n,'description')};
+    const keys=['common_name','server_list','block','push_reset','description'];
+    for(const k of ['tunnel_network','tunnel_networkv6']){
+      const v=get(n,k);
+      if(!v) continue;
+      check(cidr(v)&&v.includes(':')===k.endsWith('v6'),'invalid override tunnel address');
+      fields[k]=v;
+      keys.push(k);
+    }
+    for(const k of ['local_network','remote_network']){
+      const routes=[];
+      for(const key of [k,k+'v6']){
+        if(!get(n,key)) continue;
+        const values=get(n,key).split(',').map(s=>s.trim());
+        check(values.every(v=>cidr(v)&&v.includes(':')===key.endsWith('v6')),'invalid override route');
+        routes.push(...values);
+        keys.push(key);
+      }
+      if(routes.length) fields[k+'s']=[...new Set(routes)].join(',');
+    }
+    if(get(n,'gateway')){
+      check(ipv4(get(n,'gateway')),'invalid client route gateway');
+      fields.route_gateway=get(n,'gateway');
+      keys.push('gateway');
+    }
+    serverOptions(n,fields,keys,true);
+    const prior=children(child(vpn,'Overwrites'),'Overwrite');
+    check(!prior.some(row=>get(row,'common_name')===name&&(!get(row,'servers')||
+      get(row,'servers').split(',').some(id=>fields.servers.split(',').includes(id)))),'conflicting override on target server');
+    insert(vpn,'Overwrite',fields,['servers','common_name'],'Overwrites');
+    return [ids.length+' server links · disabled, verify routes and client access',keys.join(' ')];
+  });
   const swan=model(op,'Swanctl'),connections=new Map();
   const groups=new Map(Object.entries({14:'modp2048',15:'modp3072',16:'modp4096',17:'modp6144',18:'modp8192',
     19:'ecp256',20:'ecp384',21:'ecp521',26:'ecp224',27:'ecp224bp',28:'ecp256bp',29:'ecp384bp',30:'ecp512bp',31:'x25519',32:'x448'}));
@@ -1794,6 +2100,21 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     const fields={enabled:'0',description,version:ike.slice(-1),remote_addrs:remote,proposals:'default'};
     const keys=['ikeid','remote-gateway','iketype','descr','rekey_time','reauth_time','dpd_delay'];
     durations(n,fields,['rekey_time','reauth_time','dpd_delay']);
+    const mobility=get(n,'mobike'),natMode=get(n,'nat_traversal');
+    if(ike==='ikev2'&&['on','off'].includes(mobility)){
+      fields.mobike=mobility==='on'?'1':'0';
+      keys.push('mobike');
+    }
+    if(['on','force'].includes(natMode)){
+      fields.encap=natMode==='force'?'1':'0';
+      keys.push('nat_traversal');
+    }
+    if(ike==='ikev1'&&positive(fields.dpd_delay)&&get(n,'dpd_maxfail')){
+      const attempts=get(n,'dpd_maxfail'),timeout=Number(fields.dpd_delay)*(1+Number(attempts));
+      check(positive(attempts)&&timeout<=500000,'invalid IKEv1 peer timeout');
+      fields.dpd_timeout=String(timeout);
+      keys.push('dpd_maxfail');
+    }
     if(ike==='ikev1'&&['main','aggressive'].includes(get(n,'mode'))){
       fields.aggressive=get(n,'mode')==='aggressive'?'1':'0';
       keys.push('mode');
@@ -1870,6 +2191,10 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       check(['none','start','trap'].includes(value),'unsupported IPsec '+key);
       fields[action+'_action']=value;
       actions.push(key);
+    }
+    if(positive(get(phase,'dpd_delay'))&&positive(get(phase,'dpd_maxfail'))){
+      const close=fields.close_action;
+      fields.dpd_action=close==='start'?'start':close==='trap'||!close&&fields.start_action==='trap'?'trap':'clear';
     }
     durations(n,fields,['rekey_time']);
     const ciphers=children(n,'encryption-algorithm-option'),hashes=children(n,'hash-algorithm-option');
@@ -2008,6 +2333,22 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     const statetype=states.get(get(n,'statetype'));
     check(statetype&&(!['synproxy','modulate'].includes(statetype)||protocol==='tcp'&&!get(n,'gateway')),'unsupported state type or protocol');
     const fields={statetype,quick:flag(n,'floating')==='1'?flag(n,'quick'):'1'};
+    for(const key of ['nopfsync','disablereplyto']){
+      if(child(n,key)) fields[key]=flag(n,key);
+    }
+    if(get(n,'dscp')){
+      const tos=get(n,'dscp').toLowerCase();
+      check(/^(?:ef|cs[0-7]|af[1-4][1-3])$/.test(tos),'unsupported DSCP class');
+      fields.tos=tos;
+    }
+    // Preserve the numeric value emitted by pfSense, even where UI labels differ.
+    const pcp=['bk','be','ee','ca','vi','vo','ic','nc'];
+    for(const [key,output] of [['vlanprio','prio'],['vlanprioset','set-prio']]){
+      const v=get(n,key);
+      if(!v||v==='none') continue;
+      check(pcp.includes(v),'unsupported VLAN priority');
+      fields[output]=String(pcp.indexOf(v));
+    }
     if(get(n,'statepolicy')){
       check(['if-bound','floating'].includes(get(n,'statepolicy')),'unsupported state policy');
       fields['state-policy']=get(n,'statepolicy');
@@ -2090,7 +2431,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       check((device(id)||!nat&&(groupInterfaces.has(id)||floating&&id.split(',').every(v=>device(v)||groupInterfaces.has(v))))&&(nat?['inet','inet6'].includes(ipprotocol)&&direction==='in':['inet','inet6','inet46'].includes(ipprotocol)&&['in','out','any'].includes(direction)),'check interface, address family and direction');
       check(['tcp','udp','icmp','ipv6-icmp','TCP/UDP','any','esp','gre'].includes(protocol)&&(!source.port&&!dest.port||['tcp','udp','TCP/UDP'].includes(protocol)),'unsupported protocol or port combination');
       const allowed='interface protocol ipprotocol direction source destination descr log tag tagged nosync '+(nat?'target local-port natreflection poolopts':
-        'type sched gateway allowopts statetype statepolicy floating quick icmptype tcpflags1 tcpflags2 tcpflags_any dnpipe pdnpipe '+limits.join(' '));
+        'type sched gateway allowopts nopfsync disablereplyto vlanprio vlanprioset dscp statetype statepolicy floating quick icmptype tcpflags1 tcpflags2 tcpflags_any dnpipe pdnpipe '+limits.join(' '));
       const sched=get(n,'sched'),gateway=get(n,'gateway');
       check(!sched||children(child(root,'schedules'),'schedule').some(s=>get(s,'name')===sched),'unresolved schedule (sched)');
       check(!gateway||children(gateways,'gateway_item').some(g=>get(g,'name')===gateway)||children(groupRoot,'gateway_group').some(g=>get(g,'name')===gateway),'unresolved policy gateway');

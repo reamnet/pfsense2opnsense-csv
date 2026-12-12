@@ -11,7 +11,7 @@ from coverage_export import EXAMPLES, ROOT, export
 PUBLIC_FILES = (
     'index.html', 'LICENSE', 'README.md', 'COVERAGE.md', 'LAB-VALIDATION.md',
     'conversion-coverage.csv', 'test.py', 'csv_checks.py', 'extended_checks.py',
-    'model_check.py', 'coverage_export.py', 'build_release.py', '.gitignore',
+    'model_check.py', 'service_checks.py', 'coverage_export.py', 'build_release.py', '.gitignore',
     *(f'examples/{name}' for name in EXAMPLES.values()),
     'exports/COMPARISON.md', 'exports/Portshift-comparison.csv',
     'exports/Portshift-comparison.xlsx',

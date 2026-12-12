@@ -553,13 +553,13 @@ with sync_playwright() as pw:
     coverage=page.evaluate('Object.entries(checklist)')
     with open('conversion-coverage.csv',newline='') as data:
         reference=[row for row in csv.reader(data) if row[0]=='pfSense XML']
-    assert len(coverage)==len(reference)==36
+    assert len(coverage)==len(reference)==38
     guide=Path('COVERAGE.md').read_text()
     for (key,description),row in zip(coverage,reference):
         assert row[4]==key and row[6]==description.split(' · ',1)[-1] and row[6] in guide, key
     from coverage_export import COLUMNS, comparison, markdown
     rows=comparison()
-    assert len(rows)==76 and sum(r[3]=='Mapped' for r in rows)==39
+    assert len(rows)==78 and sum(r[3]=='Mapped' for r in rows)==39
     assert len({r[1] for r in rows if r[3]=='Mapped'})==7
     assert Path('exports/COMPARISON.md').read_text(encoding='utf8')==markdown(rows)
     with open('exports/Portshift-comparison.csv',encoding='utf-8-sig',newline='') as report:
@@ -577,7 +577,8 @@ with sync_playwright() as pw:
     assert not requests
     offline.close()
     from extended_checks import run_extended
-    extended = run_extended(migrate)
+    from service_checks import check_services
+    extended = run_extended(migrate) + check_services(migrate)
     from csv_checks import check_reference
     extended.append(check_reference(migrate))
     # Exercise CSV layout recognition and repeated XML merges via the actual file controls.

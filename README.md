@@ -2,7 +2,7 @@
 
 A standalone, browser-based migration helper for pfSense → OPNsense. **Partial migration only.** No backend, analytics, remote assets, or browser storage. Download `index.html` from a trusted copy of this repository and open it in a modern browser. Try the sample data before using real files. For shared access, serve just `index.html` over HTTPS on a static host such as GitHub Pages. Never add backups to the repository or web directory.
 
-[Download the offline ZIP](https://github.com/reamnet/pfsense2opnsense-csv/raw/refs/heads/main/exports/Portshift.zip) · [All 76 comparison entries](exports/COMPARISON.md) · [Excel workbook](exports/Portshift-comparison.xlsx) · [Comparison CSV](exports/Portshift-comparison.csv)
+[Download the offline ZIP](https://github.com/reamnet/pfsense2opnsense-csv/raw/refs/heads/main/exports/Portshift.zip) · [All 78 comparison entries](exports/COMPARISON.md) · [Excel workbook](exports/Portshift-comparison.xlsx) · [Comparison CSV](exports/Portshift-comparison.csv)
 
 ## What transfers
 
@@ -11,7 +11,7 @@ A standalone, browser-based migration helper for pfSense → OPNsense. **Partial
 | 1–39 | Seven CSV layouts | The browser tests exercise every listed field and its alternative header spellings. Some fields control whether a record is imported. |
 | 40 | Other CSV columns | The app reports the column and review count. Its values stay out of the output. |
 | 41–66 | The 26 pfSense XML backup menu areas | 24 have partial mappings. Vouchers and historical graphs produce separate downloads. |
-| 67–76 | Additional XML sections | 10 have partial mappings, including gateways, trust material, bridges and relays. |
+| 67–78 | Additional XML sections | 12 have partial mappings, including gateways, trust material, bridges and relays. |
 
 To see what transfers **from your own backup**, extract the ZIP and open `Portshift/index.html`. Select the source file and, for a merged restore, a fresh OPNsense XML backup. Select **Review conversion**, then **Download field comparison CSV**. The comparison shows how many occurrences of each field were mapped and how many need review. A skipped record can leave several fields for review. Check the skipped-record reasons alongside the counts.
 
@@ -19,7 +19,7 @@ A successful conversion does not certify that the destination has the same behav
 
 ## Migrating a router
 
-Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. The other two produce a voucher reissue plan and RRDtool graph exports. There are also mappings for ten additional XML sections. Read [the coverage table](COVERAGE.md), [CSV comparison](conversion-coverage.csv) and [OPNsense lab results](LAB-VALIDATION.md) before switching routers.
+Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. The other two produce a voucher reissue plan and RRDtool graph exports. There are also mappings for twelve additional XML sections. Read [the coverage table](COVERAGE.md), [CSV comparison](conversion-coverage.csv) and [OPNsense lab results](LAB-VALIDATION.md) before switching routers.
 
 1. Export **All** as unencrypted XML from pfSense under Diagnostics → Backup & Restore. Include package data if you want WireGuard records and package suggestions. Include RRD data only if you need historical graphs. Each file must be UTF-8 and at most 20 MiB.
 2. Prepare an isolated target on the intended OPNsense version. Assign matching WAN, LAN and OPT numbers, install the relevant plugins and initialize target services. Export a fresh, full, unencrypted backup from System → Configuration → Backups. Save an untouched copy for rollback.
@@ -34,6 +34,13 @@ Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. Th
 - **DHCP and DNS** changes can affect existing services. Dnsmasq is the default IPv4 destination. Pool replacement requires a separate selection and only handles one plain IPv4 range on that interface. Changing an address without migrating its pool may leave the old range outside the subnet. Check all ranges and options. Kea can use matching subnets or create new ones for static assignments on a disabled service. Check bindings, DNS, router advertisements and options. Ensure only the intended DHCP service answers on each segment.
 - **DNS overrides** require a resolver that clients can reach. The 26.7 lab image ran Unbound on port 53 and Dnsmasq on 53053. Select Unbound for source Dnsmasq host overrides if appropriate. Unbound hosts and aliases start disabled unless you select publication on an already enabled resolver. Verify both IPv4 and IPv6 with client queries.
 - **Secrets and access** require careful handling. Local accounts are disabled and receive new IDs. Review groups, reset passwords and assign privileges separately. Verify certificate fingerprints, key pairs, trust and expiry. CA signing keys are excluded. The key option can copy WireGuard, OpenVPN TLS and end-entity certificate private material. Other options can copy OpenVPN logins, IPsec secrets, Dynamic DNS credentials, SNMP communities and CARP passwords. A disabled record can still contain a secret. Existing destination secrets are retained. Keep every restore and report private.
+
+### WAN and service settings
+
+- **PPPoE can dial on restore.** Select network changes and PPPoE replacement together only for an enabled single-port source and a plain DHCP target WAN. This copies reversible credentials to the XML. Verify the physical port, provider, MTU, MRU, IPv6 and routes before connecting the uplink. Set up VLAN-based PPPoE and advanced sessions manually.
+- **Kea DHCPv4** uses a MAC where available or a colon-separated hexadecimal client ID. With network changes, check reservation-specific DNS, domain, search list, gateway, NTP and boot settings against the subnet defaults. The separate numbered-option switch is for disabled Kea services. Check [supported codes](COVERAGE.md#dhcpv4-option-reference), vendor data and sensitive values before enabling. Test a renewal from each type of client.
+- **Unbound settings** can change DNS validation, hardening, registration and cache behavior independently of host publication. Review port, bindings, DNSSEC trust anchors and forwarding separately. Test local and public names, including validation failures, before cutover.
+- **VPNs and trust** require a separate activation review. Check every OpenVPN server and client override together, including block rules and pushed routes. Recreate default overrides manually. Missing or mismatched required revocation lists cause the VPN profile to be skipped. Imported lists are static snapshots. The app checks PEM formatting and references only. Verify signatures, issuer, validity dates and revocations independently, then arrange updates before enabling a VPN. Review IPsec peer detection timers and actions with the other endpoint.
 
 ### Dynamic IPv6
 
