@@ -109,7 +109,7 @@ def markdown(rows):
                 lines += ['', '## Other CSV columns', '']
             else:
                 lines += ['', '## XML section comparison', '',
-                          'The first 26 rows here cover the pfSense backup menu. The last 12 cover additional XML sections. '
+                          'The first 26 rows here cover the pfSense backup menu. The last 13 cover additional XML sections. '
                           'The XML keys identify the source sections. Code links point to an implementation entry point. '
                           'WireGuard is in the Package Manager row.', '',
                           '| # | Section and XML key | Status | Implemented | Remaining work or limits | Code |',

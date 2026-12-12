@@ -2,7 +2,7 @@
 
 A standalone, browser-based migration helper for pfSense → OPNsense. **Partial migration only.** No backend, analytics, remote assets, or browser storage. Download `index.html` from a trusted copy of this repository and open it in a modern browser. Try the sample data before using real files. For shared access, serve just `index.html` over HTTPS on a static host such as GitHub Pages. Never add backups to the repository or web directory.
 
-[Download the offline ZIP](https://github.com/reamnet/pfsense2opnsense-csv/raw/refs/heads/main/exports/Portshift.zip) · [All 78 comparison entries](exports/COMPARISON.md) · [Excel workbook](exports/Portshift-comparison.xlsx) · [Comparison CSV](exports/Portshift-comparison.csv)
+[Download the offline ZIP](https://github.com/reamnet/pfsense2opnsense-csv/raw/refs/heads/main/exports/Portshift.zip) · [All 79 comparison entries](exports/COMPARISON.md) · [Excel workbook](exports/Portshift-comparison.xlsx) · [Comparison CSV](exports/Portshift-comparison.csv)
 
 ## What transfers
 
@@ -11,7 +11,7 @@ A standalone, browser-based migration helper for pfSense → OPNsense. **Partial
 | 1–39 | Seven CSV layouts | The browser tests exercise every listed field and its alternative header spellings. Some fields control whether a record is imported. |
 | 40 | Other CSV columns | The app reports the column and review count. Its values stay out of the output. |
 | 41–66 | The 26 pfSense XML backup menu areas | 24 have partial mappings. Vouchers and historical graphs produce separate downloads. |
-| 67–78 | Additional XML sections | 12 have partial mappings, including gateways, trust material, bridges and relays. |
+| 67–79 | Additional XML sections | 13 have partial mappings, including gateways, trust material, bridges and relays. |
 
 To see what transfers **from your own backup**, extract the ZIP and open `Portshift/index.html`. Select the source file and, for a merged restore, a fresh OPNsense XML backup. Select **Review conversion**, then **Download field comparison CSV**. The comparison shows how many occurrences of each field were mapped and how many need review. A skipped record can leave several fields for review. Check the skipped-record reasons alongside the counts.
 
@@ -19,7 +19,7 @@ A successful conversion does not certify that the destination has the same behav
 
 ## Migrating a router
 
-Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. The other two produce a voucher reissue plan and RRDtool graph exports. There are also mappings for twelve additional XML sections. Read [the coverage table](COVERAGE.md), [CSV comparison](conversion-coverage.csv) and [OPNsense lab results](LAB-VALIDATION.md) before switching routers.
+Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. The other two produce a voucher reissue plan and RRDtool graph exports. There are also mappings for thirteen additional XML sections. Read [the coverage table](COVERAGE.md), [CSV comparison](conversion-coverage.csv) and [OPNsense lab results](LAB-VALIDATION.md) before switching routers.
 
 1. Export **All** as unencrypted XML from pfSense under Diagnostics → Backup & Restore. Include package data if you want WireGuard records and package suggestions. Include RRD data only if you need historical graphs. Each file must be UTF-8 and at most 20 MiB.
 2. Prepare an isolated target on the intended OPNsense version. Assign matching WAN, LAN and OPT numbers, install the relevant plugins and initialize target services. Export a fresh, full, unencrypted backup from System → Configuration → Backups. Save an untouched copy for rollback.
@@ -53,6 +53,27 @@ openssl crl -in restored.crl.pem -noout -text
 ```
 
 Check the verification result, validity window and expected revoked serial numbers. Test a known revoked client and a valid client in isolation. Assign responsibility for replacing the snapshot when the issuer publishes a new list. The converter leaves the CA signing key on the source.
+
+### High availability
+
+**Unicast pfsync sends firewall state in cleartext and activates on restore.** Use this option only with two isolated, trusted OPNsense peers and a dedicated physical OPT link. Do not use the public WAN or a shared client network. Choose network changes and state synchronization together. Adding a CARP address requires its own separate option.
+
+1. Export each node separately. Match the OPT role to a different dedicated port on each router. Assign unique static private IPv4 addresses on the same subnet. The peer address must be explicit. Multicast, dynamic assignments and an existing HA configuration need manual setup.
+2. Check that both nodes use compatible pfsync versions. The converter retains the target version. Confirm the peer address on each node and allow only the intended peer on the synchronization link. Imported firewall rules start disabled.
+3. Check CARP membership, VHID, priorities and shared addresses on the service networks. Verify the master and backup roles, state replication and recovery in both directions. Test a real client through the pair before cutover.
+4. Configure XML-RPC synchronization separately after checking which router should control the configuration. Sync credentials and configuration targets stay out of the import.
+
+### Monitoring and administration
+
+Install and initialize destination plugins, leave them disabled and export a fresh target backup before selecting plugin settings. Review the generated configuration before enabling any daemon.
+
+| Setting | What to inspect |
+|---|---|
+| LLDP | Check the exact physical port list and passive CDP, EDP, FDP and SONMP settings. Active or version-specific protocol modes require manual setup. |
+| Zabbix Agent | A plain profile needs a hostname, server list and explicit local listening address. Check the active servers, polling and buffering. Configure encryption, custom parameters and privileged checks separately. Encrypted profiles are skipped. |
+| Net-SNMP | Verify the location, contact and local IPv4 UDP 161 listeners. Configure communities, authentication, access controls, traps and SNMPv3 before enabling. |
+| Remote syslog | Confirm the application list on each disabled destination. Some pfSense categories span several programs. System and authentication selections require manual filters unless all logs are selected. Review source address, severity and facilities. |
+| Local accounts | Imported users remain disabled and keep valid expiration dates in MM/DD/YYYY format. Recreate access credentials and privileges separately. Web administration can optionally adopt a shorter session timeout of 5–240 minutes. |
 
 ### Dynamic IPv6
 
@@ -123,7 +144,7 @@ To rebuild the downloadable ZIP as well, run `python3 -B build_release.py` from 
 
 Set OPNSENSE_MODELS to a local directory of upstream model XML files and run `python3 -B test.py`. Place the following files directly in that directory, with no backups or unrelated XML. Use the revisions linked in COVERAGE.md.
 
-- From core under src/opnsense/mvc/app/models/OPNsense, use Firewall/{Alias,DNat,Filter,Schedule,Group}, Dnsmasq/Dnsmasq, Unbound/Unbound, Interfaces/{Vlan,Vip,Bridge,Lagg}, Routes/Route, Routing/{Gateways,GatewayGroups}, Core/Tunables, Auth/{User,Group}, Trust/{Ca,Cert}, Radvd/Radvd, DHCRelay/DHCRelay, CaptivePortal/CaptivePortal, Kea/{KeaDhcpv4,KeaDhcpv6}, Cron/Cron, Wireguard/{Client,Server}, OpenVPN/OpenVPN, IPsec/{Swanctl,IPsec}, TrafficShaper/TrafficShaper and Syslog/Syslog. Keep the .xml extension. Use distinct filenames for Firewall/Group and Auth/Group, such as Group.xml and AuthGroup.xml.
-- From plugins use the models Wol/Wol.xml from net/wol, DynDNS/DynDNS.xml from dns/ddclient and Netsnmp/General.xml from net-mgmt/net-snmp.
+- From core under src/opnsense/mvc/app/models/OPNsense, use Firewall/{Alias,DNat,Filter,Schedule,Group}, Dnsmasq/Dnsmasq, Unbound/Unbound, Interfaces/{Vlan,Vip,Bridge,Lagg}, Routes/Route, Routing/{Gateways,GatewayGroups}, Core/{Tunables,Hasync}, Auth/{User,Group}, Trust/{Ca,Cert}, Radvd/Radvd, DHCRelay/DHCRelay, CaptivePortal/CaptivePortal, Kea/{KeaDhcpv4,KeaDhcpv6}, Cron/Cron, Wireguard/{Client,Server}, OpenVPN/OpenVPN, IPsec/{Swanctl,IPsec}, TrafficShaper/TrafficShaper and Syslog/Syslog. Keep the .xml extension. Use distinct filenames for Firewall/Group and Auth/Group, such as Group.xml and AuthGroup.xml.
+- From plugins use the models Wol/Wol.xml from net/wol, DynDNS/DynDNS.xml from dns/ddclient, Netsnmp/General.xml from net-mgmt/net-snmp, Lldpd/General.xml from net-mgmt/lldpd and ZabbixAgent/ZabbixAgent.xml from net-mgmt/zabbix-agent. Give the two General.xml files distinct names.
 
 The optional pass matches synthetic XML paths, selected enumerations and missing required fields on UUID records. It skips legacy system and interface values without matching models. It cannot check live dynamic choices or replace a test restore.

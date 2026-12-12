@@ -97,6 +97,7 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="pppoe"> Replace DHCP WAN with single-port PPPoE including credentials (requires network changes, can dial on restore)</label>
 <label><input type="checkbox" id="dynamic6"> Apply WAN DHCPv6 or SLAAC and tracked prefixes (requires network changes)</label>
 <label><input type="checkbox" id="kea4"> Use Kea for DHCPv4 (CSV needs interface and a destination subnet)</label>
+<label><input type="checkbox" id="stateSync"> Activate unicast pfsync on restore (network changes and a dedicated, isolated OPT link required, sends firewall states in cleartext)</label>
 <label><input type="checkbox" id="ha"> Import CARP identities and passwords, and proxy ARP (isolated targets only)</label>
 <label><input type="checkbox" id="customDhcp"> Transfer selected numbered DHCPv4 options to disabled Kea (requires network changes and Kea IPv4, may include sensitive data)</label>
 <label><input type="checkbox" id="newKea"> Create missing subnets on disabled Kea services for static interfaces</label>
@@ -107,7 +108,9 @@ summary{cursor:pointer;font-weight:600}
 <label>Optional port map for unused LAGG members and VLAN trunks<br><input id="physical" type="text" autocomplete="off" placeholder="igb2=igc2, igb3=igc3"></label>
 <p>Use source=destination pairs for verified spare ports. The app cannot detect hardware or network loops.</p>
 </fieldset><fieldset><legend>System and trust</legend>
+<label><input type="checkbox" id="pluginSettings"> Stage LLDP, Zabbix agent and Net-SNMP settings on installed, disabled plugins</label>
 <label><input type="checkbox" id="dashboard"> Set the root dashboard if empty</label>
+<label><input type="checkbox" id="guiTimeout"> Apply a shorter web administration session timeout (5 to 240 minutes)</label>
 <label><input type="checkbox" id="accounts"> Create disabled local accounts and groups without passwords or permissions</label>
 <label><input type="checkbox" id="tuning"> Add supported kernel tunables (check hardware compatibility)</label>
 <label><input type="checkbox" id="trust"> Import certificates, CA trust and signed revocation list snapshots</label>
@@ -364,19 +367,19 @@ const checklist={
   "dhcpd": "DHCP Server · IPv4 reservations, pools, leases and selected DNS, gateway, time and boot options. Dnsmasq can replace one plain pool with consent. Kea supports MAC or hex client ID reservations, host and subnet settings, optional numbered options and new static subnets on disabled services. Review exclusions, unhandled option codes and bindings.",
   "dhcpdv6": "DHCPv6 Server · Kea DUID reservations, suffixes on matching static /64 links, address and delegated pools, in-subnet reservation prefixes, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources.",
   "dyndnses": "Dynamic DNS · Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. Check provider authentication, API tokens and address detection.",
-  "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, states, limits, TCP flags, tags, schedules, gateways, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
+  "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, gateways, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
   "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
   "ipsec": "IPsec · Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP.",
   "dnshaper": "Limiters · Disabled pipes with fixed rates, packet queue limits, delays, buckets, host masks, scheduler choices, CoDel and FQ-CoDel settings, weighted queues and selected rule links. Rebuild classifiers and check schedules, dual-family masks, PIE parameters and latency.",
   "nat": "NAT · Disabled IPv4 and IPv6 forwards, port ranges, embedded pass and matching linked pass rules. Outbound address and port translation, subnet 1:1 and IPv6 prefix translation. Check NAT mode, rule order, reflection and unmatched links.",
   "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Optional TLS keys and passwords. Review authentication, default overrides, custom directives, key directions and shared-key designs.",
-  "installedpackages": "Package Manager · WireGuard tunnel and peer keys, assigned or package addresses, MTU, endpoint, keepalive and UUID links. Optional OPT assignment, routes and activation with key validation. Review policy, DNS and default routes. Other plugins require separate setup.",
+  "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, routes and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
   "cron": "Scheduled Tasks · Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded.",
-  "syslog": "Syslog · Disabled remote UDP destinations, IPv4 and IPv6 literals, DNS names, ports and RFC 3164 or RFC 5424 selection. Review binding, facilities and severity levels.",
-  "system": "System · Optional identity, timezone, NTP, DNS with mapped gateways, disabled users and groups with remapped member IDs. Rebuild privileges, passwords, MFA, SSH access, GUI settings and system accounts.",
+  "syslog": "Syslog · Disabled UDP destinations with IPv4 or IPv6 literals, names, ports, RFC 3164 or RFC 5424 and application filters for supported categories. Review logging scope, service names, authentication and system categories, binding, facilities and severity levels.",
+  "system": "System · Optional identity, timezone, NTP, DNS with mapped gateways, disabled users with expiry dates, groups with remapped IDs and a shorter web session timeout. Rebuild privileges, passwords, MFA, SSH access, remaining GUI settings and system accounts.",
   "staticroutes": "Static routes · Disabled IPv4 and IPv6 routes via known matching gateways. Verify next hops.",
-  "sysctl": "System tunables · Optional bounded additions for kern.ipc.somaxconn, net.inet.tcp.sendspace, net.inet.tcp.recvspace and net.inet.ip.intr_queue_maxlen. Verify kernel support and defaults first.",
+  "sysctl": "System tunables · Optional bounded additions for kern.ipc.somaxconn, net.inet.ip.intr_queue_maxlen and net.inet.tcp sendspace, recvspace, keepidle, keepintvl, keepcnt and msl. Verify kernel support and defaults first.",
   "snmpd": "SNMP Server · Fill empty contact and location on a disabled os-net-snmp installation. Optional read community if blank. Reconfigure listeners, access controls, SNMPv3, traps and write permissions.",
   "shaper": "Traffic Shaper · Disabled pipe proposals from absolute ALTQ bandwidth and weighted queues. Rebuild policies and verify scheduler behavior.",
   "vlans": "VLANs · 802.1Q tags and priorities on mapped parents. Optionally create missing OPT assignments with the source enabled state. Check trunk and switch settings.",
@@ -392,7 +395,8 @@ const checklist={
   "ifgroups": "Interface groups with assigned members and references from disabled firewall rules. Verify group ordering and membership.",
   "dhcrelay6": "Disabled IPv6 relays with multiple interfaces, server lists and relay agent option. Check competing servers, interface scope and CARP dependencies.",
   "ppps": "Optional single-port WAN PPPoE with provider, credentials and selected link settings on a clean DHCP WAN. May dial on restore. Verify ISP settings and physical assignment. Rebuild multilink, VLAN, reset schedules and advanced PPP settings.",
-  "crl": "Optional base64 PEM revocation list snapshot per issuer with OpenVPN references. Verify signature, issuer, expiry and update process. Rebuild internal issuance and revocation management."
+  "crl": "Optional base64 PEM revocation list snapshot per issuer with OpenVPN references. Verify signature, issuer, expiry and update process. Rebuild internal issuance and revocation management.",
+  "hasync": "Optional unicast firewall state synchronization over a dedicated static IPv4 OPT link. Activates on restore. Verify physical isolation, peer trust, version, firewall rules and failover. Rebuild configuration synchronization separately."
 };
 for(const [key,description] of Object.entries(checklist)){
   show('p',key+' · '+description,$('#coverage'));
@@ -1151,11 +1155,22 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       const v6=ip6(hostname)!==null||!ipv4(hostname)&&proto==='ipv6';
       const fields={enabled:'0',hostname,port:p,transport:v6?'udp6':'udp4'};
       if(['rfc3164','rfc5424'].includes(format)) fields.rfc5424=format==='rfc5424'?'1':'0';
+      const logs={filter:['filterlog'],resolver:['unbound','dnsmasq'],dhcp:['kea-dhcp4','kea-dhcp6','dhcrelay'],
+        portalauth:['captiveportal'],vpn:['charon','openvpn'],dpinger:['dpinger'],hostapd:['hostapd'],
+        ntpd:['ntp','ntpd','ntpdate'],routing:['routed','zebra','ospfd','bgpd'],ppp:['ppp']};
+      const all=flag(parent,'logall')==='1';
+      const categories=Object.keys(logs).filter(k=>flag(parent,k)==='1');
+      if(!all){
+        check(!['system','auth'].some(k=>flag(parent,k)==='1'),'system or authentication category requires manual destination filters');
+        if(categories.length) fields.program=categories.flatMap(k=>logs[k]).join(',');
+      }
       insert(model(op,'Syslog'),'destination',fields,['hostname','port','transport'],'destinations');
+      if(all) mark(parent,'logall');
+      else if(fields.program) mark(parent,...categories);
       if(fields.rfc5424) mark(parent,'format');
       if(!isIP(hostname)&&['ipv4','ipv6'].includes(proto)) mark(parent,'ipproto');
       used.add(n);
-      return [(v6?'['+hostname+']':hostname)+':'+p+' · disabled',''];
+      return [(v6?'['+hostname+']':hostname)+':'+p+' · disabled, '+(fields.program?'check application filters':'verify all-log scope'),''];
     });
   }
   const groupRoot=child(root,'gateways')||(root&&src.querySelector(':scope > gateways > gateway_group')?append(root,'gateways'):null);
@@ -1317,6 +1332,99 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     insert(ddns,'account',data,['service','hostnames'],'accounts');
     return [hostnames+' · disabled, '+(data.password?'verify provider authentication':'supply provider credentials'),keys.join(' ')];
   });
+  // Only migrate scoped settings into installed, disabled plugin models.
+  function pluginInput(n){
+    requireOpt('pluginSettings','disabled plugin settings');
+    check(children(n.parentElement,'config').length===1,'ambiguous package configuration');
+  }
+  function localIP(ip){
+    return ['127.0.0.1','::1'].includes(ip)||isIP(ip)&&Array.from(interfaces.children).some(i=>
+      ip===get(i,'ipaddr')||ip===get(i,'ipaddrv6'));
+  }
+  record('installedpackages > lldpd > config','LLDP discovery',n=>{
+    pluginInput(n);
+    const dest=model(child(op,'lldpd'),'general');
+    check(dest&&get(dest,'enabled')!=='1'&&!get(dest,'interface')&&
+      !['cdp','fdp','edp','sonmp','agentx'].some(k=>get(dest,k)==='1'),'requires unused disabled os-lldpd');
+    const ids=get(n,'interfaces').split(',').map(id=>id.trim());
+    const ports=ids.map(id=>device(id));
+    check(ports.every(port=>port&&/^[a-z]+\d+$/.test(port)&&!/^(lo|vlan|bridge|lagg|tun|tap|enc|wg|ppp|ovpn|gre|gif)/.test(port))
+      &&new Set(ports).size===ids.length,'select distinct physical interfaces');
+    check(['','passive'].includes(get(n,'lldp_proto')),'verify non-default LLDP mode manually');
+    const fields={enabled:'0',interface:ports.join(',')},keys=['interfaces','lldp_proto'];
+    for(const [key,field] of [['cdp_proto','cdp'],['fdp_proto','fdp'],['edp_proto','edp'],['ndp_proto','sonmp']]){
+      const mode=get(n,key);
+      check(['','disabled','passive'].includes(mode),'unsupported '+key+' mode');
+      fields[field]=mode==='passive'?'1':'0';
+      keys.push(key);
+    }
+    for(const [key,value] of Object.entries(fields)) ensure(dest,key).textContent=value;
+    return [ports.join(', ')+' · disabled, review discovery protocols and management address',keys.join(' ')];
+  });
+  for(const tag of ['zabbixagentlts','zabbixagent']){
+    record('installedpackages > '+tag+' > config','Zabbix agent',n=>{
+      pluginInput(n);
+      const dest=model(op,'ZabbixAgent'),local=child(dest,'local'),settings=child(dest,'settings');
+      const main=child(settings,'main'),features=child(settings,'features'),tuning=child(settings,'tuning');
+      check(dest&&main&&features&&tuning&&local&&get(main,'enabled')!=='1'&&
+        ['','127.0.0.1'].includes(get(main,'serverList'))&&['','0.0.0.0'].includes(get(main,'listenIP'))&&
+        ['','Zabbix agent'].includes(get(local,'hostname'))&&!get(features,'activeCheckServers')&&
+        get(features,'encryption')!=='1'&&get(features,'enableRemoteCommands')!=='1'&&get(main,'sudoRoot')!=='1',
+        'requires disabled os-zabbix-agent with default server, hostname and listening settings');
+      check(src.querySelectorAll(':scope > installedpackages > :is(zabbixagentlts,zabbixagent) > config').length===1,
+        'select one Zabbix package version');
+      check(['tlsaccept','tlsconnect'].every(k=>['','unencrypted'].includes(get(n,k)))&&!get(n,'tlspskfile')&&
+        !get(n,'tlspskidentity')&&['','none'].includes(get(n,'tlscertfile')),'recreate encrypted agent configuration manually');
+      const hostname=get(n,'hostname'),server=get(n,'server').split(',').map(v=>v.trim());
+      const active=get(n,'serveractive')?get(n,'serveractive').split(',').map(v=>v.trim()):[];
+      const listen=get(n,'listenip').split(',').map(v=>v.trim()),listenPort=get(n,'listenport')||'10050';
+      check(/^[a-z0-9_. -]{1,128}$/i.test(hostname)&&server.every(address)&&listen.every(localIP)&&
+        port(listenPort)&&+listenPort>=1024,'requires hostname, servers and explicit local listening addresses');
+      check(active.every(v=>{
+        if(address(v)) return true;
+        const m=v.match(/^(?:\[([a-f0-9:]+)\]|([^:]+)):(\d+)$/i);
+        return m&&port(m[3])&&(m[1]?ip6(m[1])!==null:address(m[2]));
+      }),'invalid active server list');
+      const changes=[[local,'hostname',hostname],[main,'enabled','0'],[main,'listenIP',listen.join(',')],
+        [main,'listenPort',listenPort],[main,'serverList',server.join(',')],[features,'enableActiveChecks',active.length?'1':'0'],
+        [features,'activeCheckServers',active.join(',')]];
+      const keys=['hostname','server','serveractive','listenip','listenport'];
+      for(const [key,field,min,max,def] of [['timeout','timeout',1,30,3],['startagents','startAgents',0,20,3],
+        ['buffersize','bufferSize',1,10000,100],['buffersend','bufferSend',1,3600,5],['refreshactchecks','refreshActiveChecks',10,3600,120]]){
+        const value=get(n,key)||String(def),group=key==='refreshactchecks'?features:tuning;
+        check((positive(value,max)&&+value>=min||min===0&&value==='0'&&active.length)&&
+          (!get(group,field)||get(group,field)===String(def)),'check agent '+key+' and target defaults');
+        changes.push([group,field,value]);
+        keys.push(key);
+      }
+      check(!get(main,'listenPort')||get(main,'listenPort')==='10050','agent port already configured');
+      for(const [group,key,value] of changes) ensure(group,key).textContent=value;
+      return ['disabled · verify ACLs and encryption, custom checks and commands excluded',keys.join(' ')];
+    });
+  }
+  record('installedpackages > netsnmphostinfo > config','Net-SNMP metadata',n=>{
+    pluginInput(n);
+    const dest=model(child(op,'netsnmp'),'general');
+    check(dest&&get(dest,'enabled')!=='1','requires disabled os-net-snmp');
+    const keys=['syslocation','syscontact'].filter(key=>get(n,key)&&!get(dest,key));
+    check(keys.length&&keys.every(key=>/^[a-z0-9 ._@-]{1,128}$/i.test(get(n,key))),'requires plain contact or location and empty destination fields');
+    for(const key of keys) ensure(dest,key).textContent=get(n,key);
+    return ['disabled · verify access controls',keys.join(' ')];
+  });
+  record('installedpackages > netsnmp > config','Net-SNMP listeners',n=>{
+    pluginInput(n);
+    const dest=model(child(op,'netsnmp'),'general'),rows=children(n,'row');
+    check(dest&&get(dest,'enabled')!=='1'&&!get(dest,'listen')&&rows.length,'requires disabled os-net-snmp with no listeners');
+    const ips=rows.map(row=>{
+      const ip=get(row,'ipaddress');
+      check(localIP(ip)&&ipv4(ip)&&get(row,'snmpport')==='161'&&['','udp'].includes(get(row,'transport')),
+        'requires assigned IPv4 addresses and UDP port 161');
+      return ip;
+    });
+    ensure(dest,'listen').textContent=[...new Set(ips)].join(',');
+    for(const row of rows) mark(row,'ipaddress','snmpport','transport');
+    return [ips.length+' listener(s) · disabled, verify access controls and authentication',''];
+  });
   record('snmpd','SNMP',n=>{
     const dest=model(child(op,'netsnmp'),'general');
     check(dest&&get(dest,'enabled')!=='1','requires disabled os-net-snmp plugin');
@@ -1334,7 +1442,9 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     requireOpt('tuning','kernel tunables');
     const tunable=get(n,'tunable'),value=get(n,'value');
     const limits=new Map([['kern.ipc.somaxconn',[128,65535]],['net.inet.tcp.sendspace',[4096,1048576]],
-      ['net.inet.tcp.recvspace',[4096,1048576]],['net.inet.ip.intr_queue_maxlen',[50,65535]]]);
+      ['net.inet.tcp.recvspace',[4096,1048576]],['net.inet.ip.intr_queue_maxlen',[50,65535]],
+      ['net.inet.tcp.keepidle',[60000,86400000]],['net.inet.tcp.keepintvl',[5000,3600000]],
+      ['net.inet.tcp.keepcnt',[1,100]],['net.inet.tcp.msl',[10000,120000]]]);
     const range=limits.get(tunable);
     check(range&&positive(value,range[1])&&+value>=range[0],'verify kernel support and value manually');
     insert(model(root,'sysctl'),'item',{tunable,value,descr:get(n,'descr')},['tunable']);
@@ -1370,6 +1480,32 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       return [zone+' → '+server+(service==='unbound'?' · disabled':''),'domain ip descr forward_tls_upstream tls_hostname'];
     });
   }
+  record('hasync','Firewall state synchronization',n=>{
+    opt();
+    requireOpt('stateSync','unicast state synchronization');
+    const dest=model(root,'hasync'),id=get(n,'pfsyncinterface'),peer=get(n,'pfsyncpeerip');
+    const from=child(child(src,'interfaces'),id),to=child(interfaces,id);
+    const ip=get(to,'ipaddr'),bits=get(to,'subnet'),nic=get(to,'if');
+    check(dest&&!get(dest,'pfsyncinterface')&&!get(dest,'pfsyncpeerip')&&!get(dest,'synchronizetoip'),
+      'requires an unused HA configuration');
+    check(['on','yes','1','true'].includes(get(n,'pfsyncenabled'))&&/^opt[1-9]\d*$/.test(id)&&device(id)&&
+      flag(from,'enable')==='1'&&flag(to,'enable')==='1'&&/^[a-z]+\d+$/.test(nic)&&
+      !/^(lo|vlan|ppp|lagg|bridge|gif|gre|wg|tun|ovpn|tap|enc)/.test(nic)&&
+      !children(child(root,'vlans'),'vlan').some(row=>get(row,'if')===nic)&&
+      !children(child(root,'bridges'),'bridged').some(row=>get(row,'members').split(',').includes(id))&&
+      !get(to,'gateway')&&!get(from,'gateway'),'requires an enabled dedicated physical OPT link');
+    check(ipv4(ip)&&positive(bits,30)&&ip===get(from,'ipaddr')&&bits===get(from,'subnet')&&
+      ipv4(peer)&&networkAddress(peer,bits)===networkAddress(ip,bits)&&
+      [peer,ip].every(v=>/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(v)&&
+        v!==networkAddress(v,bits)&&numeric(v)!==numeric(networkAddress(v,bits))+2**(32-bits)-1)&&
+      !Array.from(interfaces.children).some(c=>get(c,'ipaddr')===peer)&&
+      !children(child(root,'virtualip'),'vip').some(c=>get(c,'subnet')===peer)&&
+      !children(child(src,'virtualip'),'vip').some(c=>get(c,'subnet')===peer),
+      'verify matching private static addresses and a unique on-link peer');
+    ensure(dest,'pfsyncpeerip').textContent=peer;
+    ensure(dest,'pfsyncinterface').textContent=id;
+    return [id+' · active on restore, verify peer, protocol version and firewall rules. Configuration sync stays unchanged','pfsyncenabled pfsyncinterface pfsyncpeerip'];
+  });
   record('virtualip > vip','Virtual IP',n=>{
     requireOpt('network','network changes');
     const id=get(n,'interface'),subnet=get(n,'subnet'),bits=get(n,'subnet_bits'),mode=get(n,'mode');
@@ -1752,6 +1888,14 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       return [id+' '+from+' – '+to,'from to'];
     });
   }
+  if(opts.guiTimeout) record('system > webgui > session_timeout','Administration timeout',n=>{
+    const minutes=n.textContent.trim(),gui=child(system,'webgui'),prior=get(gui,'session_timeout')||'240';
+    check(gui&&positive(prior)&&positive(minutes,Math.min(240,+prior))&&+minutes>=5,
+      'requires a supported timeout no longer than the existing session limit');
+    ensure(gui,'session_timeout').textContent=minutes;
+    used.add(n);
+    return [minutes+' minutes · verify console access',''];
+  });
   // Never import password hashes, privileges, API tokens or SSH access.
   const uidMap=new Map();
   record('system > user','Local account',n=>{
@@ -1759,10 +1903,18 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     const name=get(n,'name');
     check(/^[a-z][a-z0-9_-]{0,30}$/.test(name)&&!['admin','root','nobody','daemon','operator','www','sshd','proxy','unbound','dhcpd','dnsmasq','ntpd'].includes(name)&&get(n,'scope')!=='system','reserved or system account');
     const uid=nextNumber(system,'user','uid',3000,59999);
-    insert(system,'user',{name,uid,disabled:'1',scope:'user',comment:get(n,'descr'),password:'*'},['name']);
+    const fields={name,uid,disabled:'1',scope:'user',comment:get(n,'descr'),password:'*'};
+    const expires=get(n,'expires');
+    if(expires){
+      const parts=/^(\d\d)\/(\d\d)\/([12]\d{3})$/.exec(expires);
+      check(parts&&new Date(Date.UTC(+parts[3],+parts[1]-1,+parts[2])).toISOString().slice(0,10)===
+        [parts[3],parts[1],parts[2]].join('-'),'invalid expiration date');
+      fields.expires=expires;
+    }
+    insert(system,'user',fields,['name']);
     const old=get(n,'uid');
     if(positive(old)) uidMap.set(old,uidMap.has(old)?null:uid);
-    return [name+' · disabled, reset password and assign privileges manually','name descr uid'];
+    return [name+' · disabled, reset password and assign privileges manually','name descr uid expires'];
   });
   record('system > group','Local group',n=>{
     requireOpt('accounts','disabled local accounts');
@@ -2429,7 +2581,9 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       const description=get(n,'descr'),log=flag(n,'log');
       const floating=flag(n,'floating')==='1';
       check((device(id)||!nat&&(groupInterfaces.has(id)||floating&&id.split(',').every(v=>device(v)||groupInterfaces.has(v))))&&(nat?['inet','inet6'].includes(ipprotocol)&&direction==='in':['inet','inet6','inet46'].includes(ipprotocol)&&['in','out','any'].includes(direction)),'check interface, address family and direction');
-      check(['tcp','udp','icmp','ipv6-icmp','TCP/UDP','any','esp','gre'].includes(protocol)&&(!source.port&&!dest.port||['tcp','udp','TCP/UDP'].includes(protocol)),'unsupported protocol or port combination');
+      check((['tcp','udp','icmp','ipv6-icmp','TCP/UDP','any','esp','gre'].includes(protocol)||
+        !nat&&['ah','igmp','pim','ospf','carp','pfsync','sctp'].includes(protocol)&&
+        (!['igmp','pfsync'].includes(protocol)||ipprotocol==='inet'))&&(!source.port&&!dest.port||['tcp','udp','TCP/UDP'].includes(protocol)),'unsupported protocol or port combination');
       const allowed='interface protocol ipprotocol direction source destination descr log tag tagged nosync '+(nat?'target local-port natreflection poolopts':
         'type sched gateway allowopts nopfsync disablereplyto vlanprio vlanprioset dscp statetype statepolicy floating quick icmptype tcpflags1 tcpflags2 tcpflags_any dnpipe pdnpipe '+limits.join(' '));
       const sched=get(n,'sched'),gateway=get(n,'gateway');
@@ -2504,7 +2658,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
 
 function supplementary(src){
   const vouchers=[],rrd=[],packages=[];
-  const plugins=new Map([['haproxy','os-haproxy'],['haproxy-devel','os-haproxy'],['acme','os-acme-client'],
+  const plugins=new Map([['lldpd','os-lldpd'],['zabbix-agent','os-zabbix-agent'],['net-snmp','os-net-snmp'],['haproxy','os-haproxy'],['haproxy-devel','os-haproxy'],['acme','os-acme-client'],
     ['wireguard','Built-in WireGuard · check staged records'],['freeradius3','os-freeradius'],['squid','os-squid'],
     ['suricata','Built-in intrusion detection'],['openvpn-client-export','Built-in client export'],
     ['nut','os-nut'],['tailscale','os-tailscale'],['frr','os-frr'],['pfblockerng','Review Unbound blocklists and firewall aliases']]);
