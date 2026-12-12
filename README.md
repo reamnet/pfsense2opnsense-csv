@@ -56,6 +56,8 @@ Check the verification result, validity window and expected revoked serial numbe
 
 ### Firewall and traffic policies
 
+- Check the order of no-redirect exemptions and destination NAT rules. The converter keeps an exemption before later redirects from the same import. Two redirects may share an external port when their source or destination ranges cannot overlap. Ambiguous overlaps stay in the review list. Check any GRE, ESP or ICMP redirects and their separate firewall policy. Activate required exclusions first on an isolated target.
+
 - To stage group rules, select VPN group import on a target that already has the corresponding service enabled. The WireGuard group covers all its tunnels. OpenVPN and IPsec need enabled instances or connections. Re-export the target after preparing those services. Review every affected tunnel before activating any rule.
 - One-way floating match rules can become disabled IPFW traffic shaper classifiers when they name one converted limiter or queue. Use a single interface and direction with literal addresses and ports. For TCP and UDP, at least one literal address or network must establish the IP family. Check the pre- or post-NAT addresses, DSCP and order. These classifiers do not grant firewall access.
 - Captive portal zones can select the local database and a multiple-session or last-login policy. Portal users, privileges and login pages require a separate review. Confirm the authentication backend and test who can connect before enabling the zone.

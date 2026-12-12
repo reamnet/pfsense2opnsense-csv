@@ -224,3 +224,38 @@ def check_shaper(migrate):
         bad=migrate(SHAPE.replace(old,new),base,matchShaper=True)
         assert bad['skipped'] and ET.fromstring(bad['output']).find('.//rules/rule') is None
     return result['output']
+
+def forward(source,target,ports='8443',protocol='tcp',host='wanip'):
+    destination='<network>'+host+'</network>' if host=='wanip' else '<address>'+host+'</address>'
+    if ports:
+        destination+='<port>'+ports+'</port>'
+    action='<nordr/>' if not target else '<target>'+target+'</target>'
+    if target and ports:
+        action+='<local-port>443</local-port>'
+    origin='<address>'+source+'</address>' if source else '<any/>'
+    return (f'<rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>{protocol}</protocol>'
+            f'<source>{origin}</source><destination>{destination}</destination>{action}</rule>')
+
+
+TRANSLATIONS=('<pfsense><nat>'+
+    forward('192.0.2.1','')+forward('192.0.2.0/25','192.168.1.11')+
+    forward('192.0.2.128/25','192.168.1.12')+forward('','192.168.1.13','8443','udp')+
+    forward('192.0.2.5','192.168.1.15','','gre')+
+    forward('192.0.2.5','192.168.1.16','','esp')+'</nat></pfsense>')
+
+
+def check_translations(migrate):
+    result=migrate(TRANSLATIONS,BASE)
+    assert not result['skipped'],result['skipped']
+    rules=ET.fromstring(result['output']).findall('nat/rule')
+    assert len(rules)==6 and all(r.findtext('disabled')=='1' for r in rules)
+    assert rules[0].findtext('nordr')=='1' and rules[0].find('target') is None
+    assert [r.findtext('sequence') for r in rules]==['1','2','3','4','5','6']
+    assert rules[-1].find('local-port') is None and rules[-2].find('local-port') is None
+    for extra in [forward('192.0.2.5','192.168.1.77','8440-8450'),
+                  forward('','192.168.1.2','8443','tcp/udp'),forward('192.0.2.4','192.168.1.3','444','esp'),
+                  forward('','').replace('<nordr/>','<nordr/><target>192.168.1.21</target>')]:
+        bad=migrate(TRANSLATIONS.replace('</nat>',extra+'</nat>'),BASE)
+        assert bad['skipped'] and len(ET.fromstring(bad['output']).findall('nat/rule'))==6
+    assert not migrate(TRANSLATIONS,result['output'])['added']
+    return result['output']

@@ -374,7 +374,7 @@ const checklist={
   "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
   "ipsec": "IPsec · Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP.",
   "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
-  "nat": "NAT · Disabled IPv4 and IPv6 forwards, port ranges, embedded pass and matching linked pass rules. Outbound address and port translation, subnet 1:1 and IPv6 prefix translation. Check NAT mode, rule order, reflection and unmatched links.",
+  "nat": "NAT · Disabled IPv4 and IPv6 forwards, port ranges, GRE, ESP and ICMP redirects, no-redirect exclusions, embedded pass and matching linked pass rules. Disjoint literal networks can share a port. Outbound translation, subnet 1:1 and IPv6 prefix translation. Review NAT mode, rule order, overlapping aliases, reflection and unmatched links.",
   "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Optional TLS keys and passwords. Review authentication, default overrides, custom directives, key directions and shared-key designs.",
   "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, routes and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
@@ -387,7 +387,7 @@ const checklist={
   "shaper": "Traffic Shaper · Disabled pipe proposals from absolute ALTQ bandwidth and weighted queues. Separate dummynet match rules can target imported limiters. Rebuild ALTQ-specific policies and verify scheduler behavior.",
   "vlans": "VLANs · 802.1Q tags and priorities on mapped parents. Optional creation of missing OPT assignments with the source enabled state and a dedicated VLAN for PPPoE. Check trunk and switch settings.",
   "wol": "Wake-on-LAN · Saved MAC entries on mapped interfaces with os-wol installed.",
-  "gateways": "Disabled IPv4 and IPv6 next hops, selected monitor parameters, weights, thresholds and failover groups. Review active status, default routes and policy routing.",
+  "gateways": "Disabled IPv4 and IPv6 next hops, forced-down flags, selected monitor parameters, weights, thresholds and failover groups. Review active status, default routes and policy routing.",
   "ca": "Optional PEM authorities with parent-first issuer resolution. Verify fingerprints, chains and trust. CA signing keys stay excluded.",
   "cert": "Optional base64 PEM certificates and selected private keys. Verify key pairs and rebind services manually.",
   "virtualip": "Optional IP aliases, simple proxy ARP and CARP with VHID, advertisements and password. Verify failover, peers, ranges, address conflicts and synchronization in isolation.",
@@ -891,6 +891,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       }
     }
     if(flag(n,'nonlocalgateway')==='1') fields.fargw='1';
+    if(child(n,'force_down')) fields.force_down=flag(n,'force_down');
     insert(gateways,'gateway_item',fields,['name']);
     return [name+' via '+gateway+' · disabled',Object.keys(fields).filter(k=>!['disabled','monitor_disable','fargw'].includes(k)).join(' ')+(fields.fargw?' nonlocalgateway':'')];
   });
@@ -2636,6 +2637,30 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     expected.destination_port=to?local+'-'+(+local+(+to-+from)):local;
     if(Object.entries(expected).every(([k,v])=>get(row,k)===v)) return match;
   }
+  // An earlier exclusion in this batch intentionally narrows later translations.
+  // Keep all ambiguous overlaps with destination policies for manual review.
+  const exclusions=new WeakSet();
+  function separatedEndpoint(old,proposed){
+    if(!old||flag(old,'not')==='1'||proposed.not==='1') return false;
+    const before=get(old,'network')||get(old,'address');
+    const after=proposed.network;
+    const numericPorts=s=>/^\d+([:-]\d+)?$/.test(s)?s.split(/[:-]/).map(Number):null;
+    const a=numericPorts(get(old,'port')),b=numericPorts(proposed.port);
+    if(a&&b&&(a.at(-1)<b[0]||b.at(-1)<a[0])) return true;
+    if(![before,after].every(v=>isIP(v)||cidr(v))) return false;
+    const [ip,bits]=before.split('/'),[other,mask]=after.split('/');
+    if(ip.includes(':')!==other.includes(':')) return true;
+    const length=ip.includes(':')?128:32,common=Math.min(+(bits??length),+(mask??length));
+    return networkAddress(ip,common)!==networkAddress(other,common);
+  }
+  function forwardOverlap(rule,fields,source,dest){
+    const family=get(rule,'ipprotocol')||'inet',proto=get(rule,'protocol').toLowerCase();
+    if(!get(rule,'interface').split(',').includes(fields.interface)) return false;
+    if(['inet','inet6'].includes(family)&&family!==fields.ipprotocol) return false;
+    const protocols=v=>v==='tcp/udp'?['tcp','udp']:[v];
+    if(proto&&proto!=='any'&&fields.protocol&&fields.protocol!=='any'&&!protocols(proto).some(p=>protocols(fields.protocol).includes(p))) return false;
+    return !separatedEndpoint(child(rule,'source'),source)&&!separatedEndpoint(child(rule,'destination'),dest);
+  }
   for(const kind of ['filter','nat']){
     const nat=kind==='nat';
     record(kind+' > rule',nat?'Port forward':'Firewall',n=>{
@@ -2685,7 +2710,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
         used.add(child(n,'destination'));
         return [id+' · disabled shaper classifier only, check NAT stage, direction and ordering',permitted];
       }
-      const allowed='interface protocol ipprotocol direction source destination descr log tag tagged nosync '+(nat?'target local-port natreflection poolopts':
+      const allowed='interface protocol ipprotocol direction source destination descr log tag tagged nosync '+(nat?'target local-port natreflection poolopts nordr':
         'type sched gateway allowopts nopfsync disablereplyto vlanprio vlanprioset dscp statetype statepolicy floating quick icmptype tcpflags1 tcpflags2 tcpflags_any dnpipe pdnpipe '+limits.join(' '));
       const sched=get(n,'sched'),gateway=get(n,'gateway');
       check(!sched||children(child(root,'schedules'),'schedule').some(s=>get(s,'name')===sched),'unresolved schedule (sched)');
@@ -2709,35 +2734,45 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       }
       let summary=id+' '+protocol+' '+source.network+' → '+dest.network+(dest.port?':'+dest.port:'');
       if(nat){
-        const target=get(n,'target'),local=portRange(get(n,'local-port'))||dest.port.split('-')[0];
+        const exclude=flag(n,'nordr')==='1',target=get(n,'target');
+        const local=exclude?'':portRange(get(n,'local-port'))||dest.port.split('-')[0];
+        if(exclude){
+          check(!target&&!get(n,'local-port')&&!get(n,'associated-rule-id')&&!get(n,'poolopts')&&!get(n,'natreflection'),
+            'a no-redirect exclusion cannot contain a translation or pass');
+          fields.nordr='1';
+        }
         const [first,last]=dest.port.split('-');
-        check(!last||port(first)&&port(last)&&port(local)&&+local+(+last-+first)<=65535,'invalid translated port range');
+        check(exclude||!last||port(first)&&port(last)&&port(local)&&+local+(+last-+first)<=65535,'invalid translated port range');
         const poolopts=get(n,'poolopts');
         check(!poolopts||['round-robin','round-robin sticky-address','random','random sticky-address','source-hash','bitmask'].includes(poolopts),'unsupported load balancing mode');
         if(poolopts) fields.poolopts=poolopts;
         const host=ipprotocol==='inet'?ipv4(target):ip6(target)!==null;
-        check((host||aliasTypes.get(target)==='host')&&['tcp','udp','TCP/UDP'].includes(protocol)&&dest.port&&(port(local)||aliasTypes.get(local)==='port'),'requires matching target and valid ports');
+        const portless=['gre','esp','icmp','ipv6-icmp'].includes(protocol)&&!local&&!source.port&&!dest.port;
+        const portBased=['tcp','udp','TCP/UDP'].includes(protocol)&&dest.port&&(port(local)||aliasTypes.get(local)==='port');
+        check(exclude||(host||aliasTypes.get(target)==='host')&&(portBased||portless),'requires matching target and valid ports');
+        check(protocol!=='ipv6-icmp'||ipprotocol==='inet6','IPv6 ICMP requires IPv6');
+        if(fields.protocol==='any') fields.protocol='';
         const reflect=get(n,'natreflection');
         check(['','purenat','disable'].includes(reflect),'unsupported NAT reflection mode');
         if(reflect) fields.natreflection=reflect;
         if(get(n,'associated-rule-id')==='pass') fields.pass='pass';
-        const fingerprint=r=>get(r,'interface')===id&&get(child(r,'destination'),'port')===dest.port&&
-          (fields.protocol==='tcp/udp'||[fields.protocol,'tcp/udp','any',''].includes(get(r,'protocol').toLowerCase()));
-        check(!rules.some(fingerprint),'potential port conflict');
-        const pair=linkedPass(n,fields,source,target,dest.port,local);
+        check(!rules.some(r=>!(exclusions.has(r)&&!exclude)&&forwardOverlap(r,fields,source,dest)),
+          'overlapping translation or unresolved address or port conflict');
+        const pair=exclude?null:linkedPass(n,fields,source,target,dest.port,local);
         if(pair){
           fields.pass='rule';
           pair.node.remove();
           mark(pair.input,'associated-rule-id');
           added[pair.index]+=' · linked to port forward';
         }
-        const rule=append(bucket,'rule',{...fields,disabled:'1',target,'local-port':local,descr:description});
+        const rule=append(bucket,'rule',{...fields,disabled:'1',...(exclude?{}:{target}),...(local?{'local-port':local}:{}),descr:description});
+        if(exclude) exclusions.add(rule);
         for(const [key,data] of Object.entries({source,destination:dest})){
           const side=append(rule,key);
           for(const [k,v] of Object.entries(data)) if(v && v!=='0') append(side,k).textContent=v;
         }
         if(fields.pass) mark(n,'associated-rule-id');
-        summary+=' → '+target+':'+local+(pair?' · registered pass':fields.pass?' · embedded pass':' · check separate firewall rule');
+        summary+=exclude?' · no redirect, check order':' → '+target+(local?':'+local:'')+(pair?' · registered pass':fields.pass?' · embedded pass':' · check separate firewall rule');
       }else{
         check(['block','pass','reject'].includes(action),'unsupported action');
         const data={...fields,action,direction,sched,gateway,allowopts:flag(n,'allowopts'),enabled:'0',description,...filterOptions(n,protocol,ipprotocol)};
