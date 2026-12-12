@@ -1,6 +1,6 @@
 # OPNsense 26.7 validation
 
-The browser converter was tested with synthetic pfSense-format XML and CSV. Three disposable OPNsense 26.7 amd64 virtual machines ran in QEMU on isolated virtual links. No customer backup, production network, live DNS provider or physical router was involved. The lab used the official nano image with signature and checksum verification.
+The browser converter was tested with synthetic pfSense-format XML and CSV. Four disposable OPNsense 26.7 amd64 virtual machines ran across the test series in QEMU on isolated virtual links. No customer backup, production network, live DNS provider or physical router was involved. The lab used the official nano image with signature and checksum verification.
 
 ## What ran
 
@@ -73,3 +73,13 @@ These tests used synthetic [migration fixtures](migration_checks.py) and OPNsens
 - Testing against disabled VPN services initially found three unregistered group interfaces. The converter now skips those groups unless the associated service is enabled. The fixture with the active VPN configurations passed all 33 checks. Group rules stayed disabled.
 - The shaper fixture passed 33 checks. After manual activation and reboot, the router reported a 20 Mbit/s pipe, a weighted queue of 75 and a matching UDP classifier with DSCP EF and destination ports 10000–11000.
 - The NAT fixture passed all 33 model checks in memory. It includes a no-redirect exemption, two disjoint TCP source ranges sharing one outside port, a UDP forward and portless GRE and ESP rules. Browser regressions cover intersecting ranges and duplicate imports. This check does not establish end-to-end reachability.
+- The DHCP pool fixture restored successfully and passed all 33 model checks. OPNsense generated JSON that passed both `kea-dhcp4 -t` and `kea-dhcp6 -t`. The IPv4 range from .100 through .150 became .101–.119 and .122–.149 after excluding three fixed addresses and an IP alias. Kea set `match-client-id` to false. The IPv6 pool split at the reserved address `2001:db8:5::120`. Client lease negotiation remains untested.
+
+## Failover and traffic classification
+
+Two restored routers shared CARP address `10.71.0.10` with VHID 41. Unicast pfsync used version 1400 over a dedicated virtual OPT link between `10.72.0.1` and `10.72.0.2`. The lab operator enabled the imported peer-only firewall rule before reboot. Six temporary CARP demotions triggered six transfers to the backup and six returns.
+
+- At all 48 observations over 47 minutes, both routers showed the expected roles, shared address and `syncok` status. The active router sent one ICMP probe per observation to a different unused address. Both state tables contained the same probe identifier each time.
+- **An unresolved pfsync issue remains.** The failed state lookup/insertion counter in `netstat -s -p pfsync` rose from 4 to 35 on each router. The probes measured state creation. The unused addresses could not reply. This test leaves established client session continuity and packet loss during failover unverified.
+
+On a separate isolated pair, the lab operator enabled the staged pipe, queue and classifier. Across 21 rounds over 20 minutes, the IPFW counter increased for all 210 EF-marked UDP packets to port 10555. It stayed unchanged for 210 best-effort packets to the same port and 210 EF packets to port 12000. The test measured classification only. Verify actual throughput and queue behavior under load before deployment.

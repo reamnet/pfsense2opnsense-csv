@@ -265,3 +265,47 @@ def check_migrations(migrate):
     documents = [check(migrate) for check in cases]
     print(f'Checked {len(documents)} migration scenarios with positive and negative cases')
     return documents
+
+POOLS="""<pfsense><interfaces><lan><if>igb1</if><ipaddr>192.168.1.1</ipaddr><subnet>24</subnet>
+<ipaddrv6>2001:db8:5::1</ipaddrv6><subnetv6>64</subnetv6></lan></interfaces>
+<dhcpd><lan><enable/><ignoreclientuids/><range><from>192.168.1.100</from><to>192.168.1.150</to></range>
+<staticmap><mac>02:00:00:00:00:11</mac><ipaddr>192.168.1.100</ipaddr></staticmap>
+<staticmap><mac>02:00:00:00:00:12</mac><ipaddr>192.168.1.150</ipaddr></staticmap>
+<staticmap><mac>02:00:00:00:00:13</mac><ipaddr>192.168.1.121</ipaddr></staticmap></lan></dhcpd>
+<virtualip><vip><mode>ipalias</mode><interface>lan</interface><subnet>192.168.1.120</subnet>
+<subnet_bits>32</subnet_bits><descr>Alias in pool</descr></vip></virtualip>
+<dhcpdv6><lan><enable/><range><from>::110</from><to>::140</to></range>
+<staticmap><duid>00:03:00:01:02:22:33:44:55:66</duid><ipaddrv6>::120</ipaddrv6></staticmap>
+</lan></dhcpdv6></pfsense>"""
+
+
+def check_pools(migrate):
+    base=BASE.replace('<nat/>','<nat/><virtualip version="1.0.0"/>')
+    opts=dict(kea4=True,network=True,newKea=True,splitKea=True)
+    result=migrate(POOLS,base,**opts)
+    assert not result['skipped'],result['skipped']
+    root=ET.fromstring(result['output'])
+    assert root.findtext('.//subnet4/match-client-id')=='0'
+    assert root.findtext('.//subnet4/pools')=='192.168.1.101-192.168.1.119\n192.168.1.122-192.168.1.149'
+    assert root.findtext('.//subnet6/pools')=='2001:db8:5::110-2001:db8:5::11f\n2001:db8:5::121-2001:db8:5::140'
+    for policy in ['<denyunknown/>','<denyunknown>class</denyunknown>','<mac_allow>02:00</mac_allow>',
+                   '<mac_deny>02:00</mac_deny>','<staticarp/>']:
+        src=POOLS.replace('<range>',policy+'<range>',1)
+        bad=migrate(src,base,**opts)
+        assert ET.fromstring(bad['output']).find('.//subnet4/pools') is None and bad['skipped']
+        dns=migrate(src,base.replace('<nat/>','<nat/><dnsmasq version="1.0.0"/>'),network=True)
+        assert ET.fromstring(dns['output']).find('.//dhcp_ranges') is None
+    restricted=POOLS.replace('</lan></dhcpd>', '''<pool><denyunknown/><range>
+        <from>192.168.1.170</from><to>192.168.1.200</to></range></pool></lan></dhcpd>''')
+    mixed=migrate(restricted,base,**opts)
+    assert mixed['skipped'] and ET.fromstring(mixed['output']).findtext('.//subnet4/pools')==root.findtext('.//subnet4/pools')
+    reserved=base.replace('<dhcp4 version="1.0.8"/>','''<dhcp4 version="1.0.8"><reservations>
+        <reservation><ip_address>192.168.1.105</ip_address></reservation></reservations></dhcp4>''')
+    existing=migrate(POOLS,reserved,**opts)
+    assert ET.fromstring(existing['output']).findtext('.//subnet4/pools').splitlines() == [
+        '192.168.1.101-192.168.1.104','192.168.1.106-192.168.1.119','192.168.1.122-192.168.1.149']
+    cid=migrate(POOLS.replace('<mac>02:00:00:00:00:11</mac>','<cid>01:23:45</cid>'),base,**opts)
+    assert cid['skipped'] and ET.fromstring(cid['output']).find('.//reservation/client_id') is None
+    exhausted=migrate(POOLS.replace('150</to>','100</to>'),base,**opts)
+    assert exhausted['skipped'] and ET.fromstring(exhausted['output']).find('.//subnet4/pools') is None
+    return result['output']

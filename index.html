@@ -102,6 +102,7 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="vpnGroups"> Stage disabled rules for active VPN groups (review all target tunnels)</label>
 <label><input type="checkbox" id="stateSync"> Activate unicast pfsync on restore (network changes and a dedicated, isolated OPT link required, sends firewall states in cleartext)</label>
 <label><input type="checkbox" id="ha"> Import CARP identities and passwords, and proxy ARP (isolated targets only)</label>
+<label><input type="checkbox" id="splitKea"> Split new Kea pools around fixed addresses and virtual IPs (requires network changes)</label>
 <label><input type="checkbox" id="customDhcp"> Transfer selected numbered DHCPv4 options to disabled Kea (requires network changes and Kea IPv4, may include sensitive data)</label>
 <label><input type="checkbox" id="newKea"> Create missing subnets on disabled Kea services for static interfaces</label>
 <label><input type="checkbox" id="replacePool"> Replace a single untagged Dnsmasq IPv4 pool per interface</label>
@@ -367,8 +368,8 @@ const checklist={
   "widgets": "Dashboard Widgets · Optional root dashboard layout if empty. Common widgets only, arranged on a new grid. Check per-user layouts manually.",
   "dnsmasq": "DNS Forwarder · Multiple addresses per host, CNAMEs and plain domain forwarding. Check service bindings, existing records and advanced options.",
   "unbound": "DNS Resolver · A and AAAA overrides, aliases, plain and TLS forwards and disabled network ACLs. Optional DNSSEC, static registration, hardening, local zone policy, TTL and cache settings. Verify upstream trust, automatic ACLs, wildcard records and listener bindings.",
-  "dhcpd": "DHCP Server · IPv4 reservations, pools, leases and selected DNS, gateway, time and boot options. Dnsmasq can replace one plain pool with consent. Kea supports MAC or hex client ID reservations, host and subnet settings, optional numbered options and new static subnets on disabled services. Review exclusions, unhandled option codes and bindings.",
-  "dhcpdv6": "DHCPv6 Server · Kea DUID reservations, suffixes on matching static /64 links, address and delegated pools, in-subnet reservation prefixes, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources.",
+  "dhcpd": "DHCP Server · IPv4 reservations, pools, leases, DNS, gateway, NTP and boot settings. Dnsmasq can replace one plain pool. Kea supports client IDs, host and subnet options, optional numbered options and splitting ranges around fixed addresses. Review restricted pools, existing client ID policy and bindings.",
+  "dhcpdv6": "DHCPv6 Server · Kea DUID reservations, matching /64 suffixes, address and delegated pools, optional fixed-address exclusions, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources.",
   "dyndnses": "Dynamic DNS · Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. Check provider authentication, API tokens and address detection.",
   "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, gateways, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
   "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
@@ -1040,6 +1041,14 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
   const poolScope=n=>n.parentElement.nodeName==='pool'?n.parentElement.parentElement:n.parentElement;
   const rangeSelectors=scope=>[scope+' > * > range',scope+' > * > pool > range'];
   const simplePools=new Set(),newOptions=new WeakSet();
+  function checkPoolAccess(n){
+    // A range with an admission policy must never become a public address pool.
+    for(const row of new Set([poolScope(n),n.parentElement])){
+      const blocked=child(row,'denyunknown')&&!['disabled','0','off','false','no'].includes(get(row,'denyunknown'));
+      check(!blocked&&!get(row,'mac_allow')&&!get(row,'mac_deny')&&flag(row,'staticarp')!=='1',
+        'recreate DHCP admission restrictions manually, existing target pools unchanged');
+    }
+  }
   function checkPool(iface,from,to,family){
     const addr=get(iface,family===4?'ipaddr':'ipaddrv6');
     const bits=get(iface,family===4?'subnet':'subnetv6');
@@ -1055,6 +1064,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     opt();
     const scope=poolScope(n),id=scope.nodeName,start=get(n,'from'),end=get(n,'to');
     check(dns&&device(id)&&flag(scope,'enable')==='1','check Dnsmasq model, DHCP enablement and assignment');
+    checkPoolAccess(n);
     checkPool(child(interfaces,id),start,end,4);
     const lease=get(n.parentElement,'defaultleasetime')||get(scope,'defaultleasetime');
     check(!lease||positive(lease)&&+lease>=60,'invalid lease duration');
@@ -1684,12 +1694,26 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     check(device(id)&&candidates.length===1&&uuid(candidates[0]),'configure a matching Kea IPv'+family+' subnet on '+id);
     return [backend,candidates[0]];
   }
+  if(opts.kea4) record('dhcpd > * > ignoreclientuids','DHCP client identifier policy',n=>{
+    opt();
+    const id=n.parentElement.nodeName;
+    const [backend,subnet]=subnetFor(4,id,get(child(interfaces,id),'ipaddr'));
+    const general=child(backend,'general');
+    check(flag(n.parentElement,'ignoreclientuids')==='1'&&flag(n.parentElement,'enable')==='1'&&
+      get(general,'enabled')!=='1'&&get(general,'manual_config')!=='1'&&!get(subnet,'match-client-id')&&
+      !children(child(backend,'reservations'),'reservation').some(r=>get(r,'subnet')===uuid(subnet)&&get(r,'client_id')),
+      'review existing client identifier policy, bindings and reservations');
+    ensure(subnet,'match-client-id').textContent='0';
+    used.add(n);
+    return [id+' · ignore client IDs for lease matching',''];
+  });
   const reservations4=new WeakMap();
   if(opts.kea4) record('dhcpd > * > staticmap','Kea DHCPv4',n=>{
     const id=n.parentElement.nodeName,ip=get(n,'ipaddr'),mac=get(n,'mac').toLowerCase().replaceAll('-',':');
     const cid=get(n,'cid').toLowerCase(),hostname=get(n,'hostname');
     check(ipv4(ip)&&(!hostname||label(hostname))&&!child(n,'disabled'),'invalid or disabled reservation');
     const field=mac?'hw_address':'client_id',identity=mac||cid;
+    check(mac||flag(n.parentElement,'ignoreclientuids')!=='1','source ignores client IDs, provide a MAC reservation');
     check(mac?/^([a-f0-9]{2}:){5}[a-f0-9]{2}$/.test(mac)&&!(parseInt(mac,16)&1)&&mac!=='00:00:00:00:00:00':
       /^(?:[a-f0-9]{2}:){1,254}[a-f0-9]{2}$/.test(cid),'requires a unicast MAC or colon-separated hexadecimal client ID');
     const [backend,subnet]=subnetFor(4,id,ip);
@@ -1725,6 +1749,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
   }
   for(const tag of ['pdprefix','prefixrange']) record('dhcpdv6 > * > '+tag,'Kea delegated pool',n=>{
     opt();
+    checkPoolAccess(n);
     const scope=n.parentElement,id=scope.nodeName,addr=get(child(interfaces,id),'ipaddrv6');
     const [backend,subnet]=subnetFor(6,id,addr);
     check(flag(scope,'enable')==='1','requires enabled source DHCPv6');
@@ -1910,6 +1935,41 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       });
     }
   }
+  function splitPool(family,scope,from,to){
+    const v4=family===4;
+    const value=ip=>v4?BigInt(numeric(ip)):ip6(ip);
+    const format=n=>v4?[24,16,8,0].map(k=>Number(n)>>k&255).join('.'):ipv6Text(n);
+    const first=value(from),last=value(to),fixed=new Set();
+    function reserve(ip){
+      if(!ip) return;
+      check(v4?ipv4(ip):ip6(ip)!==null,'invalid fixed address for DHCP pool exclusion');
+      const number=value(ip);
+      if(first<=number&&number<=last) fixed.add(number);
+    }
+    for(const row of children(scope,'staticmap')){
+      const ip=get(row,v4?'ipaddr':'ipaddrv6');
+      if(ip) reserve(v4?ip:fixedV6(scope.nodeName,ip));
+    }
+    for(const row of children(child(child(kea,'dhcp'+family),'reservations'),'reservation')) reserve(get(row,'ip_address'));
+    for(const owner of [src,root]){
+      for(const row of children(child(owner,'virtualip'),'vip')){
+        const ip=get(row,'subnet');
+        if(get(row,'interface')!==scope.nodeName||!ip||ipv4(ip)!==v4) continue;
+        check(['ipalias','carp'].includes(get(row,'mode'))&&!get(row,'range'),'review virtual address ranges before splitting DHCP pools');
+        reserve(ip);
+      }
+    }
+    if(!fixed.size) return [from+'-'+to];
+    const result=[];
+    let cursor=first;
+    for(const ip of Array.from(fixed).sort((a,b)=>a<b?-1:1)){
+      if(ip>cursor) result.push(format(cursor)+'-'+format(ip-1n));
+      cursor=ip+1n;
+    }
+    if(cursor<=last) result.push(format(cursor)+'-'+format(last));
+    check(result.length&&result.length<=256,'empty or excessively fragmented pool after exclusions');
+    return result;
+  }
   for(const family of [4,6]){
     if(family===4&&!opts.kea4) continue;
     const changed=new Set();
@@ -1922,15 +1982,17 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       const number=family===4?numeric:ip6;
       check(start===end&&(!get(start,'pools')||changed.has(start))&&flag(scope,'enable')==='1','requires an empty target pool and enabled source');
       const iface=child(interfaces,id);
+      checkPoolAccess(n);
       checkPool(iface,from,to,family);
       const prior=get(start,'pools').split('\n').filter(Boolean);
       for(const range of prior){
         const [a,b]=range.split('-');
         check(number(b)<number(from)||number(a)>number(to),'overlapping Kea pools');
       }
-      ensure(start,'pools').textContent=[...prior,from+'-'+to].join('\n');
+      const ranges=opts.splitKea?splitPool(family,scope,from,to):[from+'-'+to];
+      ensure(start,'pools').textContent=[...prior,...ranges].join('\n');
       changed.add(start);
-      return [id+' '+from+' – '+to,'from to'];
+      return [id+' '+from+' – '+to+(opts.splitKea?' · '+ranges.length+' range(s) after exclusions':''),'from to'];
     });
   }
   if(opts.guiTimeout) record('system > webgui > session_timeout','Administration timeout',n=>{

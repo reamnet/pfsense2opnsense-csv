@@ -80,6 +80,10 @@ def check_v6(migrate):
     assert tree.findtext('.//subnet6/pools') == '2001:db8:5::110-2001:db8:5::220'
     assert tree.findtext('.//pd_pool/subnet') == tree.find('.//subnet6').get('uuid')
     assert tree.findtext('.//pd_pool/delegated_len') == '64'
+    restricted = migrate(IPV6.replace('<enable/>','<enable/><denyunknown/>'), BASE, **options)
+    restricted_tree = ET.fromstring(restricted['output'])
+    assert restricted['skipped'] and restricted_tree.find('.//pd_pool') is None
+    assert restricted_tree.find('.//subnet6/pools') is None
     assert tree.findtext('.//reservation/prefix') == '2001:db8:5:0:222::/80'
     assert tree.findtext('.//reservation/ip_address') == '2001:db8:5::a'
     assert tree.findtext('.//radvd/entries/mode') == 'stateless'
