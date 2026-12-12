@@ -37,7 +37,7 @@ Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. Th
 
 ### WAN and service settings
 
-- **PPPoE can dial on restore.** Select network changes and PPPoE replacement together only for an enabled single-port source and a plain DHCP target WAN. This copies reversible credentials to the XML. Verify the physical port, provider, MTU, MRU, IPv6 and routes before connecting the uplink. Set up VLAN-based PPPoE and advanced sessions manually.
+- **PPPoE can dial on restore.** Select network changes and PPPoE replacement together only for an enabled single-port source and a plain DHCP target WAN. This copies reversible credentials to the XML. Verify the physical port, provider, MTU, MRU, IPv6 and routes before connecting the uplink. For a single 802.1Q ISP tag on a dedicated port, also select tagged PPPoE. Check the VLAN ID and priority. This creates the VLAN and PPPoE profile together. Configure shared trunks and advanced sessions manually.
 - **Kea DHCPv4** uses a MAC where available or a colon-separated hexadecimal client ID. With network changes, check reservation-specific DNS, domain, search list, gateway, NTP and boot settings against the subnet defaults. The separate numbered-option switch is for disabled Kea services. Check [supported codes](COVERAGE.md#dhcpv4-option-reference), vendor data and sensitive values before enabling. Test a renewal from each type of client.
 - **Unbound settings** can change DNS validation, hardening, registration and cache behavior independently of host publication. Review port, bindings, DNSSEC trust anchors and forwarding separately. Test local and public names, including validation failures, before cutover.
 - **VPNs and trust** require a separate activation review. Check every OpenVPN server and client override together, including block rules and pushed routes. Recreate default overrides manually. Missing or mismatched required revocation lists cause the VPN profile to be skipped. Imported lists are static snapshots. The app checks PEM formatting and references only. Verify signatures, issuer, validity dates and revocations independently, then arrange updates before enabling a VPN. Review IPsec peer detection timers and actions with the other endpoint.
@@ -53,6 +53,12 @@ openssl crl -in restored.crl.pem -noout -text
 ```
 
 Check the verification result, validity window and expected revoked serial numbers. Test a known revoked client and a valid client in isolation. Assign responsibility for replacing the snapshot when the issuer publishes a new list. The converter leaves the CA signing key on the source.
+
+### Firewall and traffic policies
+
+- To stage group rules, select VPN group import on a target that already has the corresponding service enabled. The WireGuard group covers all its tunnels. OpenVPN and IPsec need enabled instances or connections. Re-export the target after preparing those services. Review every affected tunnel before activating any rule.
+- One-way floating match rules can become disabled IPFW traffic shaper classifiers when they name one converted limiter or queue. Use a single interface and direction with literal addresses and ports. For TCP and UDP, at least one literal address or network must establish the IP family. Check the pre- or post-NAT addresses, DSCP and order. These classifiers do not grant firewall access.
+- Captive portal zones can select the local database and a multiple-session or last-login policy. Portal users, privileges and login pages require a separate review. Confirm the authentication backend and test who can connect before enabling the zone.
 
 ### High availability
 

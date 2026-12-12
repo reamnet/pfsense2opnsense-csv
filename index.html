@@ -94,9 +94,12 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="resolverSettings"> Apply Unbound DNSSEC, hardening, static registration, local zone and cache settings</label>
 <label><input type="checkbox" id="publishHosts"> Enable imported host overrides on an already active Unbound resolver</label>
 <p>Check which service answers on port 53. A Dnsmasq record on port 53053 may be invisible to clients using Unbound.</p>
+<label><input type="checkbox" id="taggedPpp"> Create a dedicated 802.1Q VLAN for a tagged PPPoE WAN (also requires PPPoE replacement)</label>
 <label><input type="checkbox" id="pppoe"> Replace DHCP WAN with single-port PPPoE including credentials (requires network changes, can dial on restore)</label>
 <label><input type="checkbox" id="dynamic6"> Apply WAN DHCPv6 or SLAAC and tracked prefixes (requires network changes)</label>
 <label><input type="checkbox" id="kea4"> Use Kea for DHCPv4 (CSV needs interface and a destination subnet)</label>
+<label><input type="checkbox" id="matchShaper"> Stage simple one-way floating match rules as disabled traffic shaper rules</label>
+<label><input type="checkbox" id="vpnGroups"> Stage disabled rules for active VPN groups (review all target tunnels)</label>
 <label><input type="checkbox" id="stateSync"> Activate unicast pfsync on restore (network changes and a dedicated, isolated OPT link required, sends firewall states in cleartext)</label>
 <label><input type="checkbox" id="ha"> Import CARP identities and passwords, and proxy ARP (isolated targets only)</label>
 <label><input type="checkbox" id="customDhcp"> Transfer selected numbered DHCPv4 options to disabled Kea (requires network changes and Kea IPv4, may include sensitive data)</label>
@@ -359,7 +362,7 @@ const logical=s=>/^(wan|lan|opt[1-9]\d*)$/.test(s);
 const numeric=s=>s.split('.').reduce((n,b)=>n*256+Number(b),0);
 const checklist={
   "aliases": "Aliases · Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds start disabled. Check refresh intervals. Rebuild authenticated and dynamic tables.",
-  "captiveportal": "Captive Portal · Disabled zones with interface bindings, timeouts, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. Review authentication, blocked clients, direction, bandwidth, pages and rules.",
+  "captiveportal": "Captive Portal · Disabled zones, interfaces, timeouts, local database authentication, multiple or last-login policies, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. Review external authentication, blocked clients, direction, bandwidth, pages and rules.",
   "voucher": "Captive Portal Vouchers · Separate JSON plan with zone, roll, issued count and duration. Check remaining tickets and reissue codes. No live sessions or original codes transfer.",
   "widgets": "Dashboard Widgets · Optional root dashboard layout if empty. Common widgets only, arranged on a new grid. Check per-user layouts manually.",
   "dnsmasq": "DNS Forwarder · Multiple addresses per host, CNAMEs and plain domain forwarding. Check service bindings, existing records and advanced options.",
@@ -370,7 +373,7 @@ const checklist={
   "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, gateways, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
   "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
   "ipsec": "IPsec · Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP.",
-  "dnshaper": "Limiters · Disabled pipes with fixed rates, packet queue limits, delays, buckets, host masks, scheduler choices, CoDel and FQ-CoDel settings, weighted queues and selected rule links. Rebuild classifiers and check schedules, dual-family masks, PIE parameters and latency.",
+  "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
   "nat": "NAT · Disabled IPv4 and IPv6 forwards, port ranges, embedded pass and matching linked pass rules. Outbound address and port translation, subnet 1:1 and IPv6 prefix translation. Check NAT mode, rule order, reflection and unmatched links.",
   "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Optional TLS keys and passwords. Review authentication, default overrides, custom directives, key directions and shared-key designs.",
   "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, routes and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
@@ -381,8 +384,8 @@ const checklist={
   "staticroutes": "Static routes · Disabled IPv4 and IPv6 routes via known matching gateways. Verify next hops.",
   "sysctl": "System tunables · Optional bounded additions for kern.ipc.somaxconn, net.inet.ip.intr_queue_maxlen and net.inet.tcp sendspace, recvspace, keepidle, keepintvl, keepcnt and msl. Verify kernel support and defaults first.",
   "snmpd": "SNMP Server · Fill empty contact and location on a disabled os-net-snmp installation. Optional read community if blank. Reconfigure listeners, access controls, SNMPv3, traps and write permissions.",
-  "shaper": "Traffic Shaper · Disabled pipe proposals from absolute ALTQ bandwidth and weighted queues. Rebuild policies and verify scheduler behavior.",
-  "vlans": "VLANs · 802.1Q tags and priorities on mapped parents. Optionally create missing OPT assignments with the source enabled state. Check trunk and switch settings.",
+  "shaper": "Traffic Shaper · Disabled pipe proposals from absolute ALTQ bandwidth and weighted queues. Separate dummynet match rules can target imported limiters. Rebuild ALTQ-specific policies and verify scheduler behavior.",
+  "vlans": "VLANs · 802.1Q tags and priorities on mapped parents. Optional creation of missing OPT assignments with the source enabled state and a dedicated VLAN for PPPoE. Check trunk and switch settings.",
   "wol": "Wake-on-LAN · Saved MAC entries on mapped interfaces with os-wol installed.",
   "gateways": "Disabled IPv4 and IPv6 next hops, selected monitor parameters, weights, thresholds and failover groups. Review active status, default routes and policy routing.",
   "ca": "Optional PEM authorities with parent-first issuer resolution. Verify fingerprints, chains and trust. CA signing keys stay excluded.",
@@ -392,9 +395,9 @@ const checklist={
   "laggs": "Mapped spare ports, protocol, failover primary, LACP timeout and supported hash layers. Verify switch configuration, hardware and assignments.",
   "dhcrelay": "Disabled IPv4 relays with multiple mapped interfaces, a shared server list and agent option. Check for DHCP service conflicts and CARP dependencies.",
   "schedules": "Weekly and month/day time ranges. Verify timezone, daylight saving, date boundaries and rule associations.",
-  "ifgroups": "Interface groups with assigned members and references from disabled firewall rules. Verify group ordering and membership.",
+  "ifgroups": "Interface groups with assigned members and references from disabled firewall rules. Optional rules for active WireGuard, OpenVPN and IPsec groups. Verify group ordering, tunnel membership and firewall policy.",
   "dhcrelay6": "Disabled IPv6 relays with multiple interfaces, server lists and relay agent option. Check competing servers, interface scope and CARP dependencies.",
-  "ppps": "Optional single-port WAN PPPoE with provider, credentials and selected link settings on a clean DHCP WAN. May dial on restore. Verify ISP settings and physical assignment. Rebuild multilink, VLAN, reset schedules and advanced PPP settings.",
+  "ppps": "Optional single-port WAN PPPoE, with or without one dedicated 802.1Q tag, provider, credentials and selected link settings on a clean DHCP WAN. May dial on restore. Verify ISP settings and physical assignment. Rebuild multilink, shared trunks, reset schedules and advanced PPP settings.",
   "crl": "Optional base64 PEM revocation list snapshot per issuer with OpenVPN references. Verify signature, issuer, expiry and update process. Rebuild internal issuance and revocation management.",
   "hasync": "Optional unicast firewall state synchronization over a dedicated static IPv4 OPT link. Activates on restore. Verify physical isolation, peer trust, version, firewall rules and failover. Rebuild configuration synchronization separately."
 };
@@ -752,6 +755,17 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     insert(bridges,'bridged',fields,['bridgeif']);
     return [bridgeif+' · '+members.join(', ')+' · verify filtering and loops',Object.keys(fields).join(' ')];
   });
+  const pppWan=child(child(src,'interfaces'),'wan');
+  const needsPPP=get(pppWan,'ipaddr')==='pppoe';
+  const pppLinks=children(child(src,'ppps'),'ppp');
+  const wanLinks=needsPPP?pppLinks.filter(r=>get(r,'if')===get(pppWan,'if')):[];
+  const pppVlans=sourceVlans.filter(v=>wanLinks.some(link=>get(link,'ports')===vlanName(v)));
+  function nextVlan(vlans){
+    const taken=new Set([...occupied,...children(vlans,'vlan').map(v=>get(v,'vlanif'))]);
+    let number=1;
+    while(taken.has('vlan0'+number)) number++;
+    return 'vlan0'+number;
+  }
   record('vlans > vlan','VLAN',n=>{
     const trunk=spare.get(get(n,'if'));
     const parent=parents.get(get(n,'if'))||(!occupied.has(trunk)&&trunk), tag=get(n,'tag'), pcp=get(n,'pcp')||'0';
@@ -762,14 +776,11 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     check(sourceVlans.filter(v=>vlanName(v)===old).length===1,'duplicate source VLAN device');
     const existing=children(vlans,'vlan').find(v=>get(v,'if')===parent&&get(v,'tag')===tag);
     if(existing&&get(existing,'vlanif')) mappedVlans.set(old,get(existing,'vlanif'));
-    const taken=new Set(children(vlans,'vlan').map(v=>get(v,'vlanif')));
-    let number=1;
-    while(taken.has('vlan0'+number)) number++;
-    const vlanif='vlan0'+number;
+    const vlanif=nextVlan(vlans);
     insert(vlans,'vlan',{if:parent,tag,pcp,vlanif,descr:get(n,'descr')},['if','tag']);
     mappedVlans.set(old,vlanif);
     return [vlanif+' on '+parent+' tag '+tag+' · verify assignment','if tag pcp descr proto vlanif'];
-  });
+  },entries=>entries.filter(([,v])=>!pppVlans.includes(v)));
   for(const n of assignments){
     const id=n.nodeName,nic=mappedVlans.get(get(n,'if'));
     if(!root||!opts.assignVlan||!nic||!/^opt[1-9]\d*$/.test(id)||child(interfaces,id)||occupied.has(nic)) continue;
@@ -782,18 +793,31 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     added.push('VLAN assignment · '+id+' → '+nic);
   }
   // The WAN changes only after the entire single-port profile has passed validation.
-  const pppWan=child(child(src,'interfaces'),'wan');
-  const needsPPP=get(pppWan,'ipaddr')==='pppoe';
   if(needsPPP) record('interfaces > wan','PPPoE WAN',n=>{
     opt();
     requireOpt('pppoe','WAN PPPoE replacement including credentials');
     const dest=child(interfaces,'wan'),physical=get(dest,'if'),name=get(n,'if');
-    const links=children(child(src,'ppps'),'ppp').filter(r=>get(r,'if')===name);
+    const links=wanLinks;
     check(links.length===1&&/^pppoe(?:0|[1-9]\d{0,2})$/.test(name)&&flag(n,'enable')==='1','requires a unique enabled WAN PPPoE profile');
     const p=links[0],id=name.slice(5),sourcePort=get(p,'ports');
     const physicalPort=v=>/^[a-z][a-z0-9]{0,12}\d$/.test(v)&&!/^(?:lo|vlan|ppp|lagg|bridge|gif|gre|wg|tun|ovpn|tap|enc)/.test(v);
-    check(get(p,'type')==='pppoe'&&get(p,'ptpid')===id&&physicalPort(sourcePort)&&!vlanNames.has(sourcePort)&&
-      !assignments.some(i=>get(i,'if')===sourcePort)&&!spare.has(sourcePort),'requires a dedicated physical source port without VLAN encapsulation');
+    const vlan=pppVlans[0],parent=vlan?get(vlan,'if'):sourcePort,vlans=model(root,'vlans');
+    let tagged;
+    if(vlan){
+      requireOpt('taggedPpp','tagged PPPoE WAN');
+      const tag=get(vlan,'tag'),pcp=get(vlan,'pcp')||'0';
+      check(vlans&&pppVlans.length===1&&positive(tag,4094)&&/^[0-7]$/.test(pcp)&&
+        ['','802.1q'].includes(get(vlan,'proto'))&&
+        (sourcePort===parent+'.'+tag||/^vlan\d+$/.test(sourcePort)),
+        'requires one supported 802.1Q WAN VLAN and the target VLAN model');
+      tagged={if:physical,tag,pcp,proto:'802.1q',vlanif:nextVlan(vlans),descr:get(vlan,'descr')};
+    }
+    const onLink=v=>v===sourcePort||v===parent;
+    check(get(p,'type')==='pppoe'&&get(p,'ptpid')===id&&physicalPort(parent)&&!vlanNames.has(parent)&&
+      !assignments.some(i=>onLink(get(i,'if')))&&!spare.has(parent)&&!spare.has(sourcePort)&&
+      !sourceVlans.some(v=>v!==vlan&&onLink(get(v,'if')))&&
+      !pppLinks.some(row=>row!==p&&get(row,'ports').split(',').some(onLink)),
+      'requires one dedicated physical uplink without other VLANs or profiles');
     check(physicalPort(physical)&&get(dest,'ipaddr')==='dhcp'&&flag(dest,'enable')==='1'&&
       ['','none'].includes(get(dest,'gateway'))&&!get(dest,'dhcphostname')&&!get(dest,'adv_dhcp_config_advanced')&&
       !children(child(root,'vlans'),'vlan').some(v=>get(v,'if')===physical)&&
@@ -807,7 +831,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     check(/^[a-zA-Z0-9._+@=-]{1,128}$/.test(username)&&/^[a-zA-Z0-9._+@=!%:,~-]{1,128}$/.test(decoded)&&
       btoa(decoded)===password&&!/^\*+$/.test(decoded)&&/^[a-zA-Z0-9._-]{0,64}$/.test(provider),
       'missing or unsupported PPPoE credentials or provider, enter manually');
-    const fields={type:'pppoe',ptpid:id,if:name,ports:physical,username,password,provider,descr:get(p,'descr')};
+    const fields={type:'pppoe',ptpid:id,if:name,ports:tagged?.vlanif||physical,username,password,provider,descr:get(p,'descr')};
     for(const k of ['mtu','mru']){
       if(!get(p,k)) continue;
       check(positive(get(p,k),1492)&&+get(p,k)>=576,'check PPPoE '+k);
@@ -819,13 +843,18 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       fields.ondemand='1';
       fields.idletimeout=get(p,'idletimeout');
     }
+    // Commit the VLAN and PPP profile together after checking all settings.
+    if(tagged){
+      insert(vlans,'vlan',tagged,['if','tag']);
+      mark(vlan,'if','tag','pcp','proto','vlanif','descr');
+    }
     const profile=append(ensure(root,'ppps'),'ppp');
     for(const [k,v] of Object.entries(fields)) append(profile,k).textContent=v;
     ensure(dest,'ipaddr').textContent='pppoe';
     ensure(dest,'if').textContent=name;
     child(dest,'subnet')?.remove();
     mark(p,...Object.keys(fields));
-    return [physical+' → '+name+' · WAN can dial on restore, verify ISP and IPv6','if ipaddr enable'];
+    return [physical+(tagged?' → VLAN '+tagged.tag:'')+' → '+name+' · WAN can dial on restore, verify ISP and IPv6','if ipaddr enable'];
   });
   if(opts.linkSettings) record('interfaces > *','Link settings',n=>{
     const id=n.nodeName,dest=child(interfaces,id);
@@ -896,9 +925,24 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     ensure(dest,key).textContent=gw;
     mark(n,key);
   }
-  const groupInterfaces=new Set();
+  const groupInterfaces=new Set(),vpnGroups=new Map();
+  if(opts.vpnGroups){
+    // OPNsense registers these virtual interfaces only with enabled services.
+    const wgActive=serverModel&&get(model(wg,'general'),'enabled')==='1';
+    const openActive=children(child(model(op,'OpenVPN'),'Instances'),'Instance').some(row=>get(row,'enabled')==='1');
+    const ipsecActive=children(child(model(op,'Swanctl'),'Connections'),'Connection').some(row=>get(row,'enabled')==='1');
+    for(const [srcName,dstName,backend] of [['WireGuard','wireguard',wgActive],['wireguard','wireguard',wgActive],
+      ['openvpn','openvpn',openActive],['enc0','enc0',ipsecActive]]){
+      if(!backend||child(interfaces,dstName)||child(child(src,'interfaces'),srcName)) continue;
+      if(children(child(src,'ifgroups'),'ifgroupentry').some(row=>get(row,'ifname')===srcName&&
+        (srcName!=='WireGuard'||get(row,'members')))) continue;
+      vpnGroups.set(srcName,dstName);
+      groupInterfaces.add(dstName);
+    }
+  }
   record('ifgroups > ifgroupentry','Interface group',n=>{
     const ifname=get(n,'ifname'),members=get(n,'members').split(/[ ,]+/);
+    if(ifname==='WireGuard'&&vpnGroups.has(ifname)) return ['uses built-in wireguard group','ifname'];
     check(/^[a-z_](?:[a-z0-9_]{0,13}[a-z_])?$/i.test(ifname)&&!child(interfaces,ifname)&&
       !['all','any','self','loopback','openvpn','wireguard','ipsec'].includes(ifname.toLowerCase()),'invalid or reserved group name');
     check(members.every(device)&&new Set(members).size===members.length,'group needs distinct assigned interfaces');
@@ -1999,6 +2043,25 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     const description=get(n,'descr')||n.nodeName;
     const data={zoneid,description,enabled:'0',interfaces,idletimeout,hardtimeout,disableRules:'1'};
     const keys=['interface','timeout','idletimeout','descr'];
+    const method=get(n,'auth_method');
+    if(method){
+      check(!get(n,'auth_server2')&&!child(n,'localauth_priv')&&
+        !child(n,'radacct_enable')&&!children(child(child(src,'voucher'),n.nodeName),'roll').length,
+        'rebuild secondary, privilege-restricted, accounting or voucher authentication before enabling a portal');
+      check(method==='none'||method==='authserver'&&get(n,'auth_server')==='Local Database',
+        'portal requires an equivalent authentication backend');
+      if(method==='authserver'){
+        data.authservers='Local Database';
+        keys.push('auth_server');
+      }
+      keys.push('auth_method');
+    }
+    if(child(n,'noconcurrentlogins')){
+      const mode=get(n,'noconcurrentlogins');
+      check(['multiple','last'].includes(mode),'verify first-login or restricted concurrent login policy manually');
+      data.concurrentlogins=mode==='multiple'?'1':'0';
+      keys.push('noconcurrentlogins');
+    }
     if(domain(get(n,'httpsname'))){
       data.servername=get(n,'httpsname');
       keys.push('httpsname');
@@ -2013,6 +2076,8 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     const ips=children(n,'allowedip').filter(i=>get(i,'dir')==='both'&&ipv4(get(i,'ip'))&&positive(get(i,'sn'),32)&&!get(i,'bw_up')&&!get(i,'bw_down'));
     if(macs.length) data.allowedMACAddresses=macs.map(m=>get(m,'mac')).join(',');
     if(ips.length) data.allowedAddresses=ips.map(i=>get(i,'ip')+'/'+get(i,'sn')).join(',');
+    check(!children(child(portal,'zones'),'zone').some(row=>get(row,'interfaces').split(',').some(id=>interfaces.split(',').includes(id))),
+      'a portal zone already uses this interface');
     insert(portal,'zone',data,['interfaces'],'zones');
     for(const mac of macs) mark(mac,'action','mac');
     for(const ip of ips) mark(ip,'dir','ip','sn');
@@ -2478,7 +2543,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     });
   }
   const states=new Map([['','keep'],['keep state','keep'],['sloppy state','sloppy'],['synproxy state','synproxy'],['modulate state','modulate'],['none','none']]);
-  const icmp6=new Map(Object.entries({unreach:1,toobig:2,timex:3,paramprob:4,echoreq:128,echorep:129,listqry:130,listenrep:131,listendone:132,routersol:133,routeradv:134,neighbrsol:135,neighbradv:136,redir:137,routrrenum:138,niqry:139,nirep:140}));
+  const icmp6=new Map(Object.entries({unreach:1,toobig:2,timex:3,paramprob:4,echoreq:128,echorep:129,listqry:130,listenrep:131,listendone:132,routersol:133,routeradv:134,neighbrsol:135,neighbradv:136,redir:137,routrrenum:138,niqry:139,nirep:140,mtraceresp:200,mtrace:201}));
   const limits=['statetimeout','max','max-src-nodes','max-src-states','max-src-conn','max-src-conn-rate','max-src-conn-rates'];
   function filterOptions(n,protocol,family){
     const tcp=['tcp','TCP/UDP'].includes(protocol);
@@ -2574,7 +2639,13 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
   for(const kind of ['filter','nat']){
     const nat=kind==='nat';
     record(kind+' > rule',nat?'Port forward':'Firewall',n=>{
-      const id=get(n,'interface'),action=get(n,'type'),proto=get(n,'protocol')||'any';
+      const bindings=get(n,'interface').split(',');
+      const groupRule=!nat&&bindings.some(name=>vpnGroups.has(name));
+      if(!nat&&bindings.some(name=>['WireGuard','wireguard','openvpn','enc0'].includes(name)&&!vpnGroups.has(name)))
+        throw Error('requires VPN group import and a registered destination VPN service, check tunnel membership');
+      const id=bindings.map(name=>nat?name:vpnGroups.get(name)||name).join(',');
+      check(new Set(id.split(',')).size===bindings.length,'duplicate interface in rule');
+      const action=get(n,'type'),proto=get(n,'protocol')||'any';
       const protocol=proto==='tcp/udp'?'TCP/UDP':proto==='icmp'&&get(n,'ipprotocol')==='inet6'?'ipv6-icmp':proto;
       const ipprotocol=get(n,'ipprotocol')||'inet',direction=get(n,'direction')||'in';
       const source=endpoint(child(n,'source'),ipprotocol),dest=endpoint(child(n,'destination'),ipprotocol);
@@ -2584,6 +2655,36 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       check((['tcp','udp','icmp','ipv6-icmp','TCP/UDP','any','esp','gre'].includes(protocol)||
         !nat&&['ah','igmp','pim','ospf','carp','pfsync','sctp'].includes(protocol)&&
         (!['igmp','pfsync'].includes(protocol)||ipprotocol==='inet'))&&(!source.port&&!dest.port||['tcp','udp','TCP/UDP'].includes(protocol)),'unsupported protocol or port combination');
+      // OPNsense uses IPFW classifiers, not pass rules, to select traffic for dummynet.
+      if(!nat&&action==='match'){
+        requireOpt('matchShaper','traffic shaper match rules');
+        const permitted='type interface protocol ipprotocol direction source destination descr dnpipe floating dscp';
+        const safe=new Set((permitted+' disabled tracker created updated id').split(' '));
+        check(floating&&device(id)&&['in','out'].includes(direction)&&!groupRule&&
+          Array.from(n.children).every(c=>safe.has(c.nodeName)||
+            ['pdnpipe','ackqueue','defaultqueue','gateway','sched'].includes(c.nodeName)&&['','none'].includes(c.textContent.trim())),
+          'requires a simple one-way floating match with one interface and one limiter');
+        const limit=shaperRefs.get(get(n,'dnpipe'));
+        check(limit&&['inet','inet6'].includes(ipprotocol)&&['tcp','udp','any'].includes(protocol),
+          'check limiter, protocol and IP family');
+        for(const end of [source,dest]){
+          check((end.network==='any'||isIP(end.network)||cidr(end.network))&&end.not==='0'&&
+            (!end.port||/^\d+(-\d+)?$/.test(end.port)),'shaper rules require literal addresses and ports');
+        }
+        check(protocol==='any'||source.network!=='any'||dest.network!=='any','a TCP or UDP classifier needs an address to preserve IP family');
+        const dscp=get(n,'dscp').toLowerCase();
+        check(!dscp||/^(ef|cs[1-7]|af[1-4][1-3])$/.test(dscp),'unsupported shaper DSCP');
+        const sequence=String(children(child(shaper,'rules'),'rule').reduce((highest,row)=>Math.max(highest,+get(row,'sequence')),0)+1);
+        check(positive(sequence,999999),'no available shaper sequence');
+        const fields={enabled:'0',sequence,interface:id,direction,target:limit.id,
+          proto:protocol==='any'?(ipprotocol==='inet'?'ip4':'ip6'):protocol,source:source.network,source_not:'0',
+          destination:dest.network,destination_not:'0',src_port:source.port||'any',dst_port:dest.port||'any',description};
+        if(dscp) fields.dscp=dscp;
+        insert(shaper,'rule',fields,Object.keys(fields).filter(k=>!['sequence','description','enabled'].includes(k)),'rules');
+        used.add(child(n,'source'));
+        used.add(child(n,'destination'));
+        return [id+' · disabled shaper classifier only, check NAT stage, direction and ordering',permitted];
+      }
       const allowed='interface protocol ipprotocol direction source destination descr log tag tagged nosync '+(nat?'target local-port natreflection poolopts':
         'type sched gateway allowopts nopfsync disablereplyto vlanprio vlanprioset dscp statetype statepolicy floating quick icmptype tcpflags1 tcpflags2 tcpflags_any dnpipe pdnpipe '+limits.join(' '));
       const sched=get(n,'sched'),gateway=get(n,'gateway');
@@ -2651,7 +2752,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       }
       used.add(child(n,'source'));
       used.add(child(n,'destination'));
-      return [summary+' · disabled',allowed];
+      return [summary+' · disabled'+(groupRule?' · applies to the entire VPN group, check tunnel membership':''),allowed];
     });
   }
 }

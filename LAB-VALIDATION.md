@@ -62,3 +62,13 @@ The new [service fixtures](service_checks.py) use synthetic data. The live check
 Run `python3 -B test.py` with Python, Chromium and Playwright installed. The [development instructions](README.md#optional-model-checks) describe the optional upstream XML model check. The browser suite includes CSV and XML downloads, field counts, private-data exclusions, collision handling, UUID relations, option reset and a mobile-width sample conversion without network requests. The managed test browser blocked direct file navigation, so the offline layout test loaded the HTML from memory. Full browser XML tests used loopback HTTP.
 
 The browser suite does not install or start virtual machines. To repeat the router checks, use disposable systems, fresh backups, a separate management console, known test peers and a physically isolated network. Review the generated comparison before restore. Confirm assignments and reachability first, then check the running services, test both allowed and blocked traffic, and prove rollback before cutover.
+
+## Additional service and policy tests
+
+These tests used synthetic [migration fixtures](migration_checks.py) and OPNsense 26.7. The live validator covered the previous 32 classes plus Core Hasync. LLDP, Net-SNMP and Zabbix Agent were checked in the browser against their plugin models and templates. Those plugins were absent on the lab routers.
+
+- The administration and logging fixture passed all 33 native model checks. Check application coverage and the local user database before activation.
+- The portal fixture passed all 33 checks with local authentication, last-login policy and the zone disabled. Client sign-in was outside this check.
+- The tagged WAN boot created VLAN 101 with priority 3 on vtnet1. The client created pppoe0 and started mpd5. Its configuration used the VLAN, provider, test login and selected MTU. No internet or ISP connection was present.
+- Testing against disabled VPN services initially found three unregistered group interfaces. The converter now skips those groups unless the associated service is enabled. The fixture with the active VPN configurations passed all 33 checks. Group rules stayed disabled.
+- The shaper fixture passed 33 checks. After manual activation and reboot, the router reported a 20 Mbit/s pipe, a weighted queue of 75 and a matching UDP classifier with DSCP EF and destination ports 10000–11000.

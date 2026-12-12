@@ -44,7 +44,7 @@ def check_ha(migrate):
 
 
 def check_migrations(migrate):
-    return [ET.tostring(check_ha(migrate), encoding='unicode'),check_plugins(migrate),check_admin(migrate)]
+    return [ET.tostring(check_ha(migrate), encoding='unicode'),check_plugins(migrate),check_admin(migrate),check_portal(migrate),check_tagged(migrate),check_groups(migrate)]
 
 PLUGINS="""<pfsense><installedpackages>
 <lldpd><config><interfaces>lan</interfaces><lldp_proto>passive</lldp_proto><cdp_proto>passive</cdp_proto>
@@ -119,4 +119,108 @@ def check_admin(migrate):
     assert ET.fromstring(scoped['output']).find('.//destination/program') is None
     locked=ET.fromstring(migrate(ADMIN,ADMIN_BASE)['output'])
     assert locked.find('system/webgui/session_timeout') is None and locked.find('system/user') is None
+    return result['output']
+
+PORTAL="""<pfsense><captiveportal><guest><interface>lan</interface><timeout>300</timeout>
+<auth_method>authserver</auth_method><auth_server>Local Database</auth_server>
+<noconcurrentlogins>last</noconcurrentlogins><descr>Lab access</descr></guest></captiveportal></pfsense>"""
+
+
+def check_portal(migrate):
+    base=BASE.replace('</OPNsense>','<captiveportal version="1.0.6"/></OPNsense>')
+    result=migrate(PORTAL,base)
+    assert not result['skipped'],result['skipped']
+    zone=ET.fromstring(result['output']).find('.//zones/zone')
+    assert zone.findtext('authservers')=='Local Database'
+    assert zone.findtext('concurrentlogins')=='0' and zone.findtext('enabled')=='0'
+    assert zone.findtext('disableRules')=='1'
+    for old,new in [('last','first'),('Local Database','External'),('<timeout>','<localauth_priv/><timeout>'),
+                    ('<timeout>','<auth_server2>Other</auth_server2><timeout>')]:
+        bad=migrate(PORTAL.replace(old,new),base)
+        assert bad['skipped'] and ET.fromstring(bad['output']).find('.//zones/zone') is None
+    assert migrate(PORTAL,result['output'])['skipped']
+    return result['output']
+
+from service_checks import PPP
+
+TAGGED = PPP.replace('>igb0<','>igb0.101<').replace('</pfsense>', '''<vlans><vlan>
+<if>igb0</if><tag>101</tag><pcp>3</pcp><proto>802.1q</proto><vlanif>igb0.101</vlanif>
+<descr>Provider</descr></vlan></vlans></pfsense>''')
+
+
+def check_tagged(migrate):
+    base=BASE.replace('<wan><if>','<wan><enable>1</enable><if>').replace('<nat/>','<nat/><vlans version="1.0.0"/>')
+    opts=dict(pppoe=True,network=True,taggedPpp=True)
+    result=migrate(TAGGED,base,**opts)
+    assert not result['skipped'],result['skipped']
+    tree=ET.fromstring(result['output'])
+    assert tree.findtext('interfaces/wan/if')=='pppoe0'
+    assert tree.findtext('ppps/ppp/ports')==tree.findtext('vlans/vlan/vlanif')=='vlan01'
+    assert tree.findtext('vlans/vlan/if')=='em0' and tree.findtext('vlans/vlan/tag')=='101'
+    assert tree.findtext('vlans/vlan/pcp')=='3'
+    for config in [dict(network=True,pppoe=True),dict(network=True,taggedPpp=True),dict(pppoe=True,taggedPpp=True)]:
+        locked=ET.fromstring(migrate(TAGGED,base,**config)['output'])
+        assert locked.find('vlans/vlan') is None and locked.findtext('interfaces/wan/if')=='em0'
+    for before,after in [('>101<','>4095<'),('802.1q','802.1ad'),('>3<','>8<'),
+                         ('1492','1500'),('>igb0<','>igb1<'),('>igb0.101<','>igb0.102<')]:
+        bad=migrate(TAGGED.replace(before,after),base,**opts)
+        root=ET.fromstring(bad['output'])
+        assert bad['skipped'] and root.find('vlans/vlan') is None and root.find('ppps/ppp') is None
+        assert root.findtext('interfaces/wan/if')=='em0'
+    # Only the VLAN has an MVC model. Check the legacy PPP records above.
+    tree.remove(tree.find('ppps'))
+    return ET.tostring(tree,encoding='unicode')
+
+GROUP_RULE = """<rule><type>pass</type><interface>{iface}</interface><ipprotocol>inet</ipprotocol>
+<protocol>tcp</protocol><source><address>10.2.3.4</address></source>
+<destination><address>192.168.1.12</address><port>443</port></destination><descr>Test {iface}</descr></rule>"""
+GROUPS = ('<pfsense><ifgroups><ifgroupentry><ifname>WireGuard</ifname><members/></ifgroupentry></ifgroups><filter>'+
+          ''.join(GROUP_RULE.format(iface=name) for name in ('WireGuard','openvpn','enc0'))+
+          '<rule><type>block</type><interface>lan</interface><ipprotocol>inet6</ipprotocol><protocol>icmp</protocol>'
+          '<icmptype>mtrace,mtraceresp</icmptype><source><any/></source><destination><any/></destination></rule>'
+          '</filter></pfsense>')
+
+
+def check_groups(migrate):
+    base=BASE.replace('</OPNsense>','<wireguard><server version="1.0.1"/><general version="0.0.1"><enabled>1</enabled></general></wireguard>'
+                      '<OpenVPN version="1.0.1"><Instances><Instance><enabled>1</enabled></Instance></Instances></OpenVPN>'
+                      '<Swanctl version="1.0.0"><Connections><Connection><enabled>1</enabled></Connection></Connections></Swanctl></OPNsense>')
+    result=migrate(GROUPS,base,vpnGroups=True)
+    assert not result['skipped'],result['skipped']
+    rules=ET.fromstring(result['output']).findall('.//Filter/rules/rule')
+    assert [r.findtext('interface') for r in rules]==['wireguard','openvpn','enc0','lan']
+    assert rules[-1].findtext('icmp6type')=='201,200'
+    assert all(r.findtext('enabled')=='0' for r in rules)
+    for locked in [migrate(GROUPS,base),migrate(GROUPS,BASE,vpnGroups=True),
+                   migrate(GROUPS,base.replace('>1</enabled>', '>0</enabled>'),vpnGroups=True)]:
+        assert len(ET.fromstring(locked['output']).findall('.//Filter/rules/rule'))==1
+    custom=migrate(GROUPS.replace('<members/>','<members>lan</members>'),base,vpnGroups=True)
+    assert len(ET.fromstring(custom['output']).findall('.//Filter/rules/rule'))==3
+    return result['output']
+
+SHAPE="""<pfsense><dnshaper><queue><name>voice</name>
+<bandwidth><item><bw>20</bw><bwscale>Mb</bwscale></item></bandwidth>
+<queue><name>phone</name><weight>75</weight></queue></queue></dnshaper>
+<filter><rule><type>match</type><floating>yes</floating><interface>lan</interface><direction>in</direction>
+<ipprotocol>inet</ipprotocol><protocol>udp</protocol><source><address>192.168.1.100</address></source>
+<destination><any/><port>10000-11000</port></destination><dnpipe>phone</dnpipe><dscp>ef</dscp>
+<descr>Voice media</descr></rule></filter></pfsense>"""
+
+
+def check_shaper(migrate):
+    base=BASE.replace('</OPNsense>','<TrafficShaper version="1.0.3"/></OPNsense>')
+    result=migrate(SHAPE,base,matchShaper=True)
+    assert not result['skipped'],result['skipped']
+    tree=ET.fromstring(result['output'])
+    assert tree.find('.//Filter/rules/rule') is None
+    rule=tree.find('.//TrafficShaper/rules/rule')
+    assert rule.findtext('target')==tree.find('.//queues/queue').get('uuid')
+    assert rule.findtext('enabled')=='0' and rule.findtext('dscp')=='ef'
+    assert rule.findtext('dst_port')=='10000-11000'
+    assert migrate(SHAPE,base)['skipped']
+    for old,new in [('>phone</dnpipe>','>missing</dnpipe>'),('>in<','>any<'),
+                    ('<dscp>','<log/><dscp>'),('<dscp>','<pdnpipe>voice</pdnpipe><dscp>'),
+                    ('<address>192.168.1.100</address>','<any/>')]:
+        bad=migrate(SHAPE.replace(old,new),base,matchShaper=True)
+        assert bad['skipped'] and ET.fromstring(bad['output']).find('.//rules/rule') is None
     return result['output']

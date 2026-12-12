@@ -9,7 +9,7 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 | pfSense area | XML key | Scope and remaining work |
 |---|---|---|
 | Aliases | `aliases` | Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds start disabled. Check refresh intervals. Rebuild authenticated and dynamic tables. |
-| Captive Portal | `captiveportal` | Disabled zones with interface bindings, timeouts, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. Review authentication, blocked clients, direction, bandwidth, pages and rules. |
+| Captive Portal | `captiveportal` | Disabled zones, interfaces, timeouts, local database authentication, multiple or last-login policies, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. Review external authentication, blocked clients, direction, bandwidth, pages and rules. |
 | Captive Portal Vouchers | `voucher` | Separate JSON plan with zone, roll, issued count and duration. Check remaining tickets and reissue codes. No live sessions or original codes transfer. |
 | Dashboard Widgets | `widgets` | Optional root dashboard layout if empty. Common widgets only, arranged on a new grid. Check per-user layouts manually. |
 | DNS Forwarder | `dnsmasq` | Multiple addresses per host, CNAMEs and plain domain forwarding. Check service bindings, existing records and advanced options. |
@@ -20,7 +20,7 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 | Firewall Rules | `filter` | Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, gateways, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options. |
 | Interfaces | `interfaces` | Optional static IPv4 and IPv6, gateway links, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status. |
 | IPsec | `ipsec` | Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP. |
-| Limiters | `dnshaper` | Disabled pipes with fixed rates, packet queue limits, delays, buckets, host masks, scheduler choices, CoDel and FQ-CoDel settings, weighted queues and selected rule links. Rebuild classifiers and check schedules, dual-family masks, PIE parameters and latency. |
+| Limiters | `dnshaper` | Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency. |
 | NAT | `nat` | Disabled IPv4 and IPv6 forwards, port ranges, embedded pass and matching linked pass rules. Outbound address and port translation, subnet 1:1 and IPv6 prefix translation. Check NAT mode, rule order, reflection and unmatched links. |
 | OpenVPN | `openvpn` | Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Optional TLS keys and passwords. Review authentication, default overrides, custom directives, key directions and shared-key designs. |
 | Package Manager | `installedpackages` | WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, routes and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages. |
@@ -31,8 +31,8 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 | Static routes | `staticroutes` | Disabled IPv4 and IPv6 routes via known matching gateways. Verify next hops. |
 | System tunables | `sysctl` | Optional bounded additions for kern.ipc.somaxconn, net.inet.ip.intr_queue_maxlen and net.inet.tcp sendspace, recvspace, keepidle, keepintvl, keepcnt and msl. Verify kernel support and defaults first. |
 | SNMP Server | `snmpd` | Fill empty contact and location on a disabled os-net-snmp installation. Optional read community if blank. Reconfigure listeners, access controls, SNMPv3, traps and write permissions. |
-| Traffic Shaper | `shaper` | Disabled pipe proposals from absolute ALTQ bandwidth and weighted queues. Rebuild policies and verify scheduler behavior. |
-| VLANs | `vlans` | 802.1Q tags and priorities on mapped parents. Optionally create missing OPT assignments with the source enabled state. Check trunk and switch settings. |
+| Traffic Shaper | `shaper` | Disabled pipe proposals from absolute ALTQ bandwidth and weighted queues. Separate dummynet match rules can target imported limiters. Rebuild ALTQ-specific policies and verify scheduler behavior. |
+| VLANs | `vlans` | 802.1Q tags and priorities on mapped parents. Optional creation of missing OPT assignments with the source enabled state and a dedicated VLAN for PPPoE. Check trunk and switch settings. |
 | Wake-on-LAN | `wol` | Saved MAC entries on mapped interfaces with os-wol installed. |
 
 ## Additional XML sections
@@ -46,10 +46,10 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 - **dhcrelay** · Disabled IPv4 relays with multiple mapped interfaces, a shared server list and agent option. Check for DHCP service conflicts and CARP dependencies.
 - **schedules** · Weekly and month/day time ranges. Verify timezone, daylight saving, date boundaries and rule associations.
 - **dhcrelay6** · Disabled IPv6 relays with multiple interfaces, server lists and relay agent option. Check competing servers, interface scope and CARP dependencies.
-- **ppps** · Optional single-port WAN PPPoE with provider, credentials and selected link settings on a clean DHCP WAN. May dial on restore. Verify ISP settings and physical assignment. Rebuild multilink, VLAN, reset schedules and advanced PPP settings.
+- **ppps** · Optional single-port WAN PPPoE, with or without one dedicated 802.1Q tag, provider, credentials and selected link settings on a clean DHCP WAN. May dial on restore. Verify ISP settings and physical assignment. Rebuild multilink, shared trunks, reset schedules and advanced PPP settings.
 - **crl** · Optional base64 PEM revocation list snapshot per issuer with OpenVPN references. Verify signature, issuer, expiry and update process. Rebuild internal issuance and revocation management.
 - **hasync** · Optional unicast firewall state synchronization over a dedicated static IPv4 OPT link. Activates on restore. Verify physical isolation, peer trust, version, firewall rules and failover. Rebuild configuration synchronization separately.
-- **ifgroups** · Interface groups with assigned members and references from disabled firewall rules. Verify group ordering and membership.
+- **ifgroups** · Interface groups with assigned members and references from disabled firewall rules. Optional rules for active WireGuard, OpenVPN and IPsec groups. Verify group ordering, tunnel membership and firewall policy.
 
 ## Checking one backup
 
