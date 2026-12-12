@@ -52,7 +52,7 @@ def check_nat(migrate):
 
 IPV6 = """<pfsense><interfaces><lan><if>igb1</if><ipaddr>192.168.1.1</ipaddr><subnet>24</subnet>
   <ipaddrv6>2001:db8:5::1</ipaddrv6><subnetv6>64</subnetv6></lan></interfaces>
-<dhcpdv6><lan><enable/><range><from>::110</from><to>::220</to></range>
+<dhcpdv6><lan><enable/><domainsearchlist>corp.test; lab.test</domainsearchlist><range><from>::110</from><to>::220</to></range>
   <pdprefix>2001:db8:400::</pdprefix><pdprefixlen>48</pdprefixlen><pddellen>64</pddellen>
   <staticmap><duid>00:03:00:01:02:22:33:44:55:66</duid><ipaddrv6>::a</ipaddrv6><hostname>lab</hostname>
     <pdprefix>2001:db8:5:0:222::/80</pdprefix></staticmap>
@@ -74,6 +74,9 @@ def check_v6(migrate):
     result = migrate(IPV6, BASE, **options)
     assert not result['skipped'], result['skipped']
     tree = ET.fromstring(result['output'])
+    assert tree.findtext('.//subnet6/option_data/domain_search')=='corp.test,lab.test'
+    for invalid in ['bad_name','192.0.2.1']:
+        assert migrate(IPV6.replace('corp.test',invalid), BASE, **options)['skipped']
     assert tree.findtext('.//subnet6/pools') == '2001:db8:5::110-2001:db8:5::220'
     assert tree.findtext('.//pd_pool/subnet') == tree.find('.//subnet6').get('uuid')
     assert tree.findtext('.//pd_pool/delegated_len') == '64'

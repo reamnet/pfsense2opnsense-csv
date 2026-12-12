@@ -132,7 +132,7 @@ VPN = """<pfsense><ca><refid>64cafe1234567</refid><crt>CA_SAMPLE</crt></ca>
 <openvpn><openvpn-server><vpnid>7</vpnid><caref>64cafe1234567</caref><certref>64cafe1234568</certref>
 <topology>subnet</topology><tunnel_network>10.7.0.0/24</tunnel_network><local_port>1194</local_port>
 <gwredir>yes</gwredir><gwredir6>yes</gwredir6></openvpn-server>
-<openvpn-csc><common_name>office1</common_name><description>Office access</description>
+<openvpn-csc><common_name>office1</common_name><block/><description>Office access</description>
 <server_list>7</server_list><tunnel_network>10.7.0.22/24</tunnel_network>
 <local_network>10.0.1.0/24</local_network><local_networkv6>2001:db8:1::/64</local_networkv6>
 <remote_network>10.0.2.0/24</remote_network><gateway>10.7.0.1</gateway>
@@ -163,6 +163,7 @@ def check_vpn(migrate):
     assert all(o.findtext('servers')==server.get('uuid') and o.findtext('enabled')=='0' for o in (first,second))
     assert first.findtext('local_networks')=='10.0.1.0/24,2001:db8:1::/64'
     assert first.findtext('wins_servers')=='10.0.1.9'
+    assert first.findtext('block')=='0' and first.findtext('push_reset')=='1'
     assert second.findtext('block')=='1'
     assert tree.findtext('.//Connection/mobike')=='0'
     assert tree.findtext('.//Connection/encap')=='1'

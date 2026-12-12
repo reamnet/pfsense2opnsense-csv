@@ -42,6 +42,18 @@ Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. Th
 - **Unbound settings** can change DNS validation, hardening, registration and cache behavior independently of host publication. Review port, bindings, DNSSEC trust anchors and forwarding separately. Test local and public names, including validation failures, before cutover.
 - **VPNs and trust** require a separate activation review. Check every OpenVPN server and client override together, including block rules and pushed routes. Recreate default overrides manually. Missing or mismatched required revocation lists cause the VPN profile to be skipped. Imported lists are static snapshots. The app checks PEM formatting and references only. Verify signatures, issuer, validity dates and revocations independently, then arrange updates before enabling a VPN. Review IPsec peer detection timers and actions with the other endpoint.
 
+### Checking a revocation list
+
+Export the public issuer certificate and the restored revocation list in PEM format from the isolated target. Compare the issuer certificate fingerprint with an independent trusted copy. With OpenSSL installed, run the following locally using those two files.
+
+```sh
+openssl x509 -in issuer.pem -noout -fingerprint -sha256
+openssl crl -in restored.crl.pem -CAfile issuer.pem -verify -noout -issuer -lastupdate -nextupdate
+openssl crl -in restored.crl.pem -noout -text
+```
+
+Check the verification result, validity window and expected revoked serial numbers. Test a known revoked client and a valid client in isolation. Assign responsibility for replacing the snapshot when the issuer publishes a new list. The converter leaves the CA signing key on the source.
+
 ### Dynamic IPv6
 
 Select network changes and dynamic IPv6 together to transfer WAN DHCPv6 or SLAAC. A pfSense delegation size of `8` represents a /56. The converter checks each tracked prefix ID against that size, including existing OPNsense assignments, and maps tracking to identity association. Conflicting requests skip the group of dynamic IPv6 changes. Check ISP authentication, DUID, custom client options, router advertisements and which service is responsible for each subnet. Sending advertisements is a separate step. Static reservations with suffixes require the same static /64 on both sides.
