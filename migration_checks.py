@@ -40,11 +40,8 @@ def check_ha(migrate):
         assert ET.fromstring(migrate(HA.replace(before,after),HA_BASE,**options)['output']).find('hasync/pfsyncinterface') is None
     occupied=HA_BASE.replace('</hasync>','<pfsyncpeerip>10.0.0.5</pfsyncpeerip></hasync>')
     assert ET.fromstring(migrate(HA,occupied,**options)['output']).findtext('hasync/pfsyncpeerip')=='10.0.0.5'
-    return root
+    return ET.tostring(root,encoding='unicode')
 
-
-def check_migrations(migrate):
-    return [ET.tostring(check_ha(migrate), encoding='unicode'),check_plugins(migrate),check_admin(migrate),check_portal(migrate),check_tagged(migrate),check_groups(migrate)]
 
 PLUGINS="""<pfsense><installedpackages>
 <lldpd><config><interfaces>lan</interfaces><lldp_proto>passive</lldp_proto><cdp_proto>passive</cdp_proto>
@@ -259,3 +256,12 @@ def check_translations(migrate):
         assert bad['skipped'] and len(ET.fromstring(bad['output']).findall('nat/rule'))==6
     assert not migrate(TRANSLATIONS,result['output'])['added']
     return result['output']
+
+
+def check_migrations(migrate):
+    # Run every fixture in this module, including newly added checks.
+    cases = [fn for name, fn in globals().items()
+             if name.startswith('check_') and fn is not check_migrations and callable(fn)]
+    documents = [check(migrate) for check in cases]
+    print(f'Checked {len(documents)} migration scenarios with positive and negative cases')
+    return documents
