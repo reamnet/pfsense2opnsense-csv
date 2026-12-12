@@ -1,0 +1,69 @@
+# Portshift
+
+A standalone, browser-based migration helper for pfSense → OPNsense. **Partial migration only.** No backend, analytics, remote assets, or browser storage. Download `index.html` from a trusted copy of this repository and open it in a modern browser. Try the sample data before using real files. For shared access, serve just `index.html` over HTTPS on a static host such as GitHub Pages. Never add backups to the repository or web directory.
+
+## Migrating a router
+
+Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. The other two produce a voucher reissue plan and RRDtool graph exports. There are also mappings for ten additional XML sections. Read [the coverage table](COVERAGE.md), [CSV comparison](conversion-coverage.csv) and [OPNsense lab results](LAB-VALIDATION.md) before switching routers.
+
+1. Export **All** as unencrypted XML from pfSense under Diagnostics → Backup & Restore. Include package data if you want WireGuard records and package suggestions. Include RRD data only if you need historical graphs. Each file must be UTF-8 and at most 20 MiB.
+2. Prepare an isolated target on the intended OPNsense version. Assign matching WAN, LAN and OPT numbers, install the relevant plugins and initialize target services. Export a fresh, full, unencrypted backup from System → Configuration → Backups. Save an untouched copy for rollback.
+3. Choose both files. Under **Migration options**, select only the changes you want. Review these again if you replace a file. With just the source XML, you can inventory it, export eligible Dnsmasq reservations and retrieve available voucher plans and graphs.
+4. Select **Review conversion**. Compare the proposed records and skipped items with the originals. Download the field comparison CSV and migration report. Check unresolved paths even if every record was added. Names, descriptions and addresses can be sensitive. Field counts describe use by the converter. They cannot establish that the routers behave identically.
+5. Test the merged XML via Backups on an isolated system with console access and rollback available. Confirm logins and management access first. Rebuild missing service configuration, check every interface, gateway, alias, DHCP scope and DNS response, and verify both allowed and denied traffic before cutover. Verify VPN identity, certificates and routing separately.
+
+### What can change on restore
+
+- **Existing policies remain active**, including broad default allow rules. New firewall rules, NAT, routes, gateways, OpenVPN and IPsec profiles, Unbound forwards, relays, shapers, portals, Dynamic DNS, syslog destinations and scheduled actions start disabled. Reconcile the active destination policy with the source before connecting a WAN. A disabled block rule provides no protection.
+- **Interfaces and addressing** can disconnect you. The tool matches WAN, LAN and OPT identifiers. Match physical roles first. A static address can reference a migrated gateway that still needs activation. Check the default route, reachability and monitor targets. Supply spare port mappings like `igb2=igc2, igb3=igc3` only for verified unused ports. Review VLAN trunks, link aggregation and bridges. CARP can compete with a live router. Enable that migration option only on an isolated network.
+- **DHCP and DNS** changes can affect existing services. Dnsmasq is the default IPv4 destination. Pool replacement requires a separate selection and only handles one plain IPv4 range on that interface. Changing an address without migrating its pool may leave the old range outside the subnet. Check all ranges and options. Kea can use matching subnets or create new ones for static assignments on a disabled service. Check bindings, DNS, router advertisements and options. Ensure only the intended DHCP service answers on each segment.
+- **DNS overrides** require a resolver that clients can reach. The 26.7 lab image ran Unbound on port 53 and Dnsmasq on 53053. Select Unbound for source Dnsmasq host overrides if appropriate. Unbound hosts and aliases start disabled unless you select publication on an already enabled resolver. Verify both IPv4 and IPv6 with client queries.
+- **Secrets and access** require careful handling. Local accounts are disabled and receive new IDs. Review groups, reset passwords and assign privileges separately. Verify certificate fingerprints, key pairs, trust and expiry. CA signing keys are excluded. The key option can copy WireGuard, OpenVPN TLS and end-entity certificate private material. Other options can copy OpenVPN logins, IPsec secrets, Dynamic DNS credentials, SNMP communities and CARP passwords. A disabled record can still contain a secret. Existing destination secrets are retained. Keep every restore and report private.
+
+### WireGuard
+
+1. Include package data on pfSense. For an assigned tunnel, the converter uses the interface IPs and MTU in preference to stale package addresses. Otherwise it reads the package address rows. Select key import to create tunnel instances and link peers.
+2. Start with a disabled import. Compare interface assignments, public keys, listen ports, endpoint names, allowed networks, peer links, keepalive and MTU. Optional OPT creation leaves occupied ports alone. A new assignment for a disabled tunnel needs manual enablement.
+3. Automatic routes and activation are separate choices. Automatic routing refuses default prefixes. Review overlapping prefixes, policy routing and DNS manually. Activation requires browser X25519 support to verify each active tunnel key pair, all its peers to map and at least one enabled peer. A source service explicitly marked off stays off for those imports.
+4. Activation can start a VPN immediately. Check WAN and tunnel rules, forwarding, NAT and return routes. Verify the handshake and test traffic in both directions before cutover. See the [isolated tunnel test](LAB-VALIDATION.md).
+
+### OpenVPN and IPsec
+
+The converter stages these profiles disabled. Select trust and private keys only for a trusted offline conversion. Client passwords and IPsec shared secrets require a separate selection. Inspect authentication mode and certificate use, verify the remote peer and configure missing credentials before enabling any profile.
+
+For OpenVPN, verify the tunnel network, key direction, route pushes and client isolation. For IPsec, check the global service switch, both the connection and child settings, local and remote selectors, and the route to the remote subnet. Both require appropriate firewall policies. The [lab notes](LAB-VALIDATION.md) describe the specific working test configurations.
+
+## CSV shortcuts
+
+CSV cannot represent a complete router backup. Use a UTF-8 header row and comma, semicolon or tab delimiters. Extra columns appear in the field comparison and are omitted from the converted data. The first example converts to Dnsmasq Hosts CSV without a target backup, or adds entries to a Dnsmasq model with a target. The alias example requires a destination with the firewall alias model.
+
+```csv
+mac,ipaddr,hostname,domain,descr
+02:00:00:00:00:01,192.168.1.10,printer,home.arpa,"Office, east"
+```
+
+```csv
+name,type,address,descr
+web_ports,port,80 443,Web ports
+office_net,network,192.168.1.0/24,Office
+servers,host,192.168.1.5 192.168.1.6,Servers
+```
+
+For a URL table, include an additional `updatefreq` column in days and one HTTPS URL per record. Feeds start disabled. Verify the endpoint and content before enabling.
+
+Import a Hosts CSV under Services → Dnsmasq DNS & DHCP → Hosts after checking for conflicts. Import can update existing records.
+
+## Development
+
+Run `python3 -m http.server 8000 --bind 127.0.0.1` from the repository for local development. Run `python3 test.py` with Playwright for Python and Chromium installed. Tests use synthetic data.
+
+See the [Dnsmasq model](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Dnsmasq/Dnsmasq.xml), [Hosts CSV controller](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/controllers/OPNsense/Dnsmasq/Api/SettingsController.php), [Alias model](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Firewall/Alias.xml).
+
+### Optional model checks
+
+Set OPNSENSE_MODELS to a local directory of upstream model XML files and run `python3 -B test.py`. Place the following files directly in that directory, with no backups or unrelated XML. Use the revisions linked in COVERAGE.md.
+
+- From core under src/opnsense/mvc/app/models/OPNsense, use Firewall/{Alias,DNat,Filter,Schedule,Group}, Dnsmasq/Dnsmasq, Unbound/Unbound, Interfaces/{Vlan,Vip,Bridge,Lagg}, Routes/Route, Routing/{Gateways,GatewayGroups}, Core/Tunables, Auth/{User,Group}, Trust/{Ca,Cert}, Radvd/Radvd, DHCRelay/DHCRelay, CaptivePortal/CaptivePortal, Kea/{KeaDhcpv4,KeaDhcpv6}, Cron/Cron, Wireguard/{Client,Server}, OpenVPN/OpenVPN, IPsec/{Swanctl,IPsec}, TrafficShaper/TrafficShaper and Syslog/Syslog. Keep the .xml extension. Use distinct filenames for Firewall/Group and Auth/Group, such as Group.xml and AuthGroup.xml.
+- From plugins use the models Wol/Wol.xml from net/wol, DynDNS/DynDNS.xml from dns/ddclient and Netsnmp/General.xml from net-mgmt/net-snmp.
+
+The optional pass matches synthetic XML paths, selected enumerations and missing required fields on UUID records. It skips legacy system and interface values without matching models. It cannot check live dynamic choices or replace a test restore.

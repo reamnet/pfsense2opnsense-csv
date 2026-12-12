@@ -1,0 +1,34 @@
+# OPNsense 26.7 validation
+
+The browser converter was tested with synthetic pfSense-format XML and CSV. Three disposable OPNsense 26.7 amd64 virtual machines ran in QEMU on isolated virtual links. No customer backup, production network, live DNS provider or physical router was involved. The lab used the official nano image with signature and checksum verification.
+
+## What ran
+
+| Scenario | Result | What remains to verify |
+|---|---|---|
+| WireGuard between two restored routers | Both booted, assigned wg0 to OPT1, completed a handshake and returned 156 of 156 ICMP probes across 52 batches. The first and last batches were 48 minutes 59 seconds apart. There were 23 distinct nonzero latest-handshake timestamps. | Client interoperability, site routing, WAN policy, roaming, DNS, MTU and failover on the actual network. |
+| LAN and VLAN | A third router booted with the expected static IPv4 and IPv6 LAN addresses. VLAN 23 was active on the intended parent, assigned to OPT2 with its own IPv4 address. | Physical trunks, switch tagging, client access and isolation. |
+| Dnsmasq | The daemon started and its syntax check passed. Its generated config included a reservation, two IPv4 ranges, 7,200-second leases, the router, two DNS addresses and a domain. The original single LAN pool was replaced by explicit selection. | Actual client lease negotiation, renewals and coexistence with router advertisements. |
+| Host overrides | Direct Dnsmasq queries worked on port 53053. Unbound initially returned NXDOMAIN on port 53. After routing the host overrides into Unbound, opting into publication and restarting the service, all eight local A and AAAA queries for two hostnames and two aliases returned the intended addresses on port 53. | A client query on each network, DNSSEC, split DNS, search domains and upstream forwarding. |
+| Kea, VPNs, NAT and services | OPNsense accepted the staged backups. The lab checked Kea subnets and reservations, firewall and NAT records, generated OpenVPN certificate and TLS references, IPsec authentication and proposals, CARP, proxy ARP, portal exemptions and relays with native model validation. | These checks do not demonstrate live Kea leases, firewall equivalence, CARP failover, captive login or relay traffic. |
+
+## Additional 26.7 checks
+
+- A second pair of synthetic inputs included assigned WireGuard, an OpenVPN TLS server and client, and IPsec IKEv2. Both conversions produced 12 additions without skips. The lab generated a temporary CA, two certificates, private keys, a TLS crypt key and a shared IPsec secret. Each merged configuration passed all 32 native model checks, including Radvd.
+- The lab explicitly enabled the OpenVPN instances and IPsec connections and children before restore. The targets already allowed the specific test traffic. OpenVPN assigned 10.70.0.2 and answered pings to 10.70.0.1. IPsec required the global service switch and lab routes to the opposite subnet because the isolated segment lacked a default gateway. IKEv2 established with AES-256, SHA-256 and group 14. ESP used AES-128-GCM. Encrypted packet counters advanced in both directions on the first three successful probes.
+- An IPv6 fixture exercised static /64 suffixes, a Kea delegation pool, an in-subnet reservation prefix, router advertisements, IPv4 and IPv6 relays on one interface and an Unbound ACL. All 32 models passed after fixing the reservation prefix check. A separate NAT fixture with a linked range, outbound IPv4 and IPv6, prefix translation and subnet 1:1 passed the same model checks. These are configuration checks only.
+
+## Method and limits
+
+1. The lab exported a fresh target XML from each guest and generated backup input with the same browser converter distributed here. A PHP harness called the [core restoreBackup method](https://github.com/opnsense/core/blob/26.7/src/opnsense/mvc/app/library/OPNsense/Core/Config.php) inside each guest. This exercises the configuration restore path without driving the graphical upload form.
+2. The two WireGuard targets already had narrowly scoped permissions for the test tunnel UDP port and tunnel pings. The isolated WAN used documentation addresses, with bogon blocking removed for that segment. Source data included generated keys, a preshared key, an assigned tunnel and an endpoint. Key import, assignment, automatic routes and activation were selected. Each conversion produced nine additions and zero skips. The final browser build was run again on both inputs after adding the key-pair check.
+3. The third guest was reused for different configurations. A clean backup passed all 31 model checks. The Dnsmasq and Kea home network fixtures and the CARP, portal and relay fixture also passed all 31 checks. More complex fixtures with firewall aliases or interface groups passed 30 of 31 checks each. The details below explain the remaining warnings.
+4. The harness ran PHP model validation with full checks enabled. After repeated restores it refreshed model caches to prevent stale UUID references. Interface groups required registration with the normal OPNsense plugin mechanism before firewall interface options included the new group. A boot performs registration.
+5. Full-model validation reported name errors for OPNsense-generated double-underscore network aliases. Creating a host alias through OPNsense's own model reproduced the warnings, while validation of the new entry returned zero errors. The group check also reported missing members on the built-in openvpn, enc0 and wireguard groups and a name warning for enc0. The imported group and its rule had no remaining errors after registration. Check the target UI on the exact release being deployed.
+6. Optional plugin mappings for Wake-on-LAN, Dynamic DNS and SNMP were tested against model files and synthetic records. Those plugins were absent on the base image. The lab did not contact providers or authenticate real credentials.
+
+## Repeating the checks
+
+Run `python3 -B test.py` with Python, Chromium and Playwright installed. The [development instructions](README.md#optional-model-checks) describe the optional upstream XML model check. The browser suite includes CSV and XML downloads, field counts, private-data exclusions, collision handling, UUID relations, option reset and a mobile-width sample conversion without network requests. The managed test browser blocked direct file navigation, so the offline layout test loaded the HTML from memory. Full browser XML tests used loopback HTTP.
+
+The browser suite does not install or start virtual machines. To repeat the router checks, use disposable systems, fresh backups, a separate management console, known test peers and a physically isolated network. Review the generated comparison before restore. Confirm assignments and reachability first, then check the running services, test both allowed and blocked traffic, and prove rollback before cutover.

@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+.venv/
+# Router backups and credentials can contain plaintext secrets.
+*.xml
+*.xml.*
+*.key
+*.pem
+*.p12
+*.pfx
+*.ovpn
+*.conf
+*.csv
+!conversion-coverage.csv
+*.xlsx
+*.zip
+.env
+.env.*
