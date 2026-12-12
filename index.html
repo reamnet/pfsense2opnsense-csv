@@ -93,7 +93,8 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="useUnbound"> Send Dnsmasq host overrides to Unbound</label>
 <label><input type="checkbox" id="publishHosts"> Enable imported host overrides on an already active Unbound resolver</label>
 <p>Check which service answers on port 53. A Dnsmasq record on port 53053 may be invisible to clients using Unbound.</p>
-<label><input type="checkbox" id="kea4"> Use Kea subnets for DHCPv4 instead of Dnsmasq (XML only)</label>
+<label><input type="checkbox" id="dynamic6"> Apply WAN DHCPv6 or SLAAC and tracked prefixes (requires network changes)</label>
+<label><input type="checkbox" id="kea4"> Use Kea for DHCPv4 (CSV needs interface and a destination subnet)</label>
 <label><input type="checkbox" id="ha"> Import CARP identities and passwords, and proxy ARP (isolated targets only)</label>
 <label><input type="checkbox" id="newKea"> Create missing subnets on disabled Kea services for static interfaces</label>
 <label><input type="checkbox" id="replacePool"> Replace a single untagged Dnsmasq IPv4 pool per interface</label>
@@ -130,6 +131,7 @@ summary{cursor:pointer;font-weight:600}
 <dialog><button onclick="this.closest('dialog').close()">Close</button>
 <h2>Migration guide</h2>
 <p>1. Export an unencrypted XML backup under pfSense Diagnostics → Backup & Restore. Or use UTF-8 CSV with a header row for DHCP (mac, ipaddr, hostname, domain, descr) or aliases (name, type, address, descr, updatefreq). Descriptions, DHCP names and domains are optional. URL tables require updatefreq in days.</p>
+<p>Additional CSV layouts require destination XML. For Kea use interface, mac, ipaddr or interface, duid, ipaddrv6. For Unbound use host, domain, ip. For gateways use name, interface, gateway. For routes use network, gateway. Use one layout per file. Use logical interface names such as lan.</p>
 <p>2. For restore XML, export a fresh unencrypted backup from the destination under OPNsense System → Configuration → Backups. Choose Dnsmasq or use matching Kea subnets. New Kea subnets require a disabled service. Keep the original safe. Without this file you can import reservations via Services → Dnsmasq DNS & DHCP → Hosts using CSV.</p>
 <p>3. Review each addition and skip. 24 of 26 pfSense backup areas have partial mappings. Vouchers and historical graphs have separate exports. Check all remaining paths in the report. Finish VPN authentication, plugin setup, traffic rules and other unmapped settings manually. Verify interface assignments, aliases, NAT associations and policy order before enabling staged records.</p>
 <p>4. Test on an isolated system with console access. Restore merged XML only to the matching target version via Backups. Verify leases, aliases and connectivity before switching routers. Keep a rollback copy. XML contains sensitive credentials. Protect and securely remove temporary copies.</p>
@@ -214,7 +216,7 @@ function xml(text,root) {
   return doc.documentElement;
 }
 const value=(node,key)=>node.querySelector(':scope > '+key)?.textContent.trim() || '';
-function csv(text) {
+function csv(text,opts={}) {
   const rows=[];
   let row=[], field='', quoted=false, closed=false;
   const first=text.split(/\r?\n/)[0];
@@ -246,16 +248,44 @@ function csv(text) {
   check(new Set(headers).size===headers.length,'Duplicate CSV headers.');
   const col=(...names)=>headers.findIndex(h=>names.includes(h));
   const mac=col('mac','macaddress','hwaddr','hwaddress'), ip=col('ip','ipaddr','ipaddress');
-  const alias=col('name')>=0 && col('type')>=0 && col('address','content')>=0;
-  check(alias || (mac>=0 && ip>=0),'Unrecognized CSV. See Migration guide for column names.');
-  const keys=alias?{name:col('name'),type:col('type'),address:col('address','content'),updatefreq:col('updatefreq')}:
-    {mac,ip,host:col('hostname','host'),domain:col('domain')};
-  keys.descr=col('descr','description');
+  const iface=col('interface','iface'),descr=col('descr','description'),disabled=col('disabled');
+  const host=col('hostname','host'),zone=col('domain'),duid=col('duid'),gateway=col('gateway');
+  // Recognize complete table signatures. Never turn arbitrary CSV headers into XML tags.
+  const layouts=[];
+  function layout(section,tag,required,optional={}){
+    if(Object.values(required).every(i=>i>=0)) layouts.push({section,tag,keys:{...required,...optional,descr}});
+  }
+  layout('aliases','alias',{name:col('name'),type:col('type'),address:col('address','content')},{updatefreq:col('updatefreq'),disabled});
+  if(mac>=0){
+    if(opts.kea4){
+      check(iface>=0,'Kea reservations require an interface column and a matching target subnet.');
+      layout('dhcpd','staticmap',{mac,ipaddr:ip,interface:iface},{hostname:host,disabled});
+    }else layout('dnsmasq','reservation',{mac,ip},{host,domain:zone,disabled});
+  }
+  if(duid>=0) layout('dhcpdv6','staticmap',{duid,ipaddrv6:col('ipaddrv6','ipv6','ip6address'),interface:iface},{hostname:host,pdprefix:col('pdprefix'),disabled});
+  if(mac<0&&duid<0) layout('unbound','hosts',{host,domain:zone,ip},{disabled});
+  layout('staticroutes','route',{network:col('network'),gateway});
+  layout('gateways','gateway_item',{name:col('name'),interface:iface,gateway},{monitor:col('monitor'),weight:col('weight')});
+  check(layouts.length,'Unrecognized CSV. See Migration guide for column names.');
+  check(layouts.length===1,'Ambiguous CSV. Use one table layout per file.');
+  const {section,tag,keys}=layouts[0];
+  // Reject synonymous columns instead of quietly taking the first value.
+  for(const synonyms of [['mac','macaddress','hwaddr','hwaddress'],['ip','ipaddr','ipaddress'],['hostname','host'],
+    ['ipaddrv6','ipv6','ip6address'],['iface','interface'],['description','descr'],['address','content']]){
+    check(headers.filter(h=>synonyms.includes(h)).length<=1,'Ambiguous CSV columns. Use one header for '+synonyms[0]+'.');
+  }
   const columns=names.map((name,i)=>({path:'CSV / '+(name||'Column '+(i+1)),key:Object.keys(keys).find(k=>keys[k]===i)}));
   const records=rows.map((r,i)=>{
     check(r.length===headers.length,'Wrong number of columns in CSV record '+(i+1));
-    return Object.fromEntries(Object.entries(keys).map(([k,index])=>[k,r[index]||'']));
+    const row=Object.fromEntries(Object.entries(keys).map(([k,index])=>[k,r[index]||'']));
+    check(Object.values(row).every(v=>!/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/.test(v)),'Invalid character in CSV record '+(i+1));
+    if(disabled>=0&&Object.hasOwn(row,'disabled')){
+      check(/^(|0|1|no|yes|true|false|on|off)$/i.test(row.disabled),'Invalid disabled flag in CSV record '+(i+1));
+      row.disabled=/^(1|yes|on|true)$/i.test(row.disabled)?'1':'';
+    }
+    return row;
   });
+  if(!['alias','reservation'].includes(tag)) records.table={section,tag};
   records.columns=columns;
   return records;
 }
@@ -332,15 +362,15 @@ const checklist={
   "dhcpdv6": "DHCPv6 Server · Kea DUID reservations, suffixes on matching static /64 links, address and delegated pools, in-subnet reservation prefixes, leases and DNS. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources.",
   "dyndnses": "Dynamic DNS · Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. Check provider authentication, API tokens and address detection.",
   "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, states, limits, TCP flags, tags, schedules, gateways and limiters. Review ordering, implicit access, associations, policy routing and skipped advanced options.",
-  "interfaces": "Interfaces · Optional static IPv4 and IPv6, matching static gateway references, WAN DHCP and hostname, descriptions, MTU and MSS. Destination physical names stay in place. Check dynamic IPv6, PPPoE, port roles and gateway status.",
+  "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN DHCP, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Destination physical names stay in place. Verify DUID, ISP requirements, PPPoE, interface roles and gateway status.",
   "ipsec": "IPsec · Disabled fixed-peer IKE connections with ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, DPD delay, rekey timers and explicit start and close actions. Verify service activation, routes, lifetimes, NAT and EAP.",
-  "dnshaper": "Limiters · Disabled fixed-rate pipes, supported masks and weighted child queues. Selected rule references are relinked. Review classifiers, bandwidth scheduling, masks and queue algorithms.",
+  "dnshaper": "Limiters · Disabled pipes with fixed rates, packet queue limits, delays, buckets, host masks, scheduler choices, CoDel and FQ-CoDel settings, weighted queues and selected rule links. Rebuild classifiers and check schedules, dual-family masks, PIE parameters and latency.",
   "nat": "NAT · Disabled IPv4 and IPv6 forwards, port ranges, embedded pass and matching linked pass rules. Outbound address and port translation, subnet 1:1 and IPv6 prefix translation. Check NAT mode, rule order, reflection and unmatched links.",
   "openvpn": "OpenVPN · Disabled TLS clients and servers with CA and certificate links, IPv4 and IPv6 networks, routes, topology, ciphers, digest, keepalive, DNS, NTP and selected flags. Optional TLS keys and passwords. Review authentication, custom options, nonstandard key directions and shared-key designs.",
   "installedpackages": "Package Manager · WireGuard tunnel and peer keys, assigned or package addresses, MTU, endpoint, keepalive and UUID links. Optional OPT assignment, routes and activation with key validation. Review policy, DNS and default routes. Other plugins require separate setup.",
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
   "cron": "Scheduled Tasks · Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded.",
-  "syslog": "Syslog · Remote UDP destinations staged disabled. Review transport, facilities and levels.",
+  "syslog": "Syslog · Disabled remote UDP destinations, IPv4 and IPv6 literals, DNS names, ports and RFC 3164 or RFC 5424 selection. Review binding, facilities and severity levels.",
   "system": "System · Optional identity, timezone, NTP, DNS with mapped gateways, disabled users and groups with remapped member IDs. Rebuild privileges, passwords, MFA, SSH access, GUI settings and system accounts.",
   "staticroutes": "Static routes · Disabled IPv4 and IPv6 routes via known matching gateways. Verify next hops.",
   "sysctl": "System tunables · Optional bounded additions for kern.ipc.somaxconn, net.inet.tcp.sendspace, net.inet.tcp.recvspace and net.inet.ip.intr_queue_maxlen. Verify kernel support and defaults first.",
@@ -352,8 +382,8 @@ const checklist={
   "ca": "Optional base64 PEM authorities. Verify fingerprints, issuer order and trust. CA signing keys stay excluded.",
   "cert": "Optional base64 PEM certificates and selected private keys. Verify key pairs and rebind services manually.",
   "virtualip": "Optional IP aliases, simple proxy ARP and CARP with VHID, advertisements and password. Verify failover, peers, ranges, address conflicts and synchronization in isolation.",
-  "bridges": "Optional simple bridges joining OPT members. Verify isolation, loops, filtering and link state.",
-  "laggs": "Supply spare physical port mappings. Verify LAGG mode and switch configuration before assigning.",
+  "bridges": "Opt-in bridges on assigned OPT ports, STP or RSTP member settings, timers, private and static ports. Verify filtering and loops, custom port costs, priorities and mirror ports.",
+  "laggs": "Mapped spare ports, protocol, failover primary, LACP timeout and supported hash layers. Verify switch configuration, hardware and assignments.",
   "dhcrelay": "Disabled IPv4 relays with multiple mapped interfaces, a shared server list and agent option. Check for DHCP service conflicts and CARP dependencies.",
   "schedules": "Weekly and month/day time ranges. Verify timezone, daylight saving, date boundaries and rule associations.",
   "ifgroups": "Interface groups with assigned members and references from disabled firewall rules. Verify group ordering and membership.",
@@ -425,6 +455,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
   const dns=model(root,'dnsmasq'), firewall=child(op,'Firewall');
   function record(selector,title,fn){
     src.querySelectorAll(':scope > '+selector).forEach((n,i)=>{
+      if(title==='IPv6 interface'&&dynamic6.includes(n.parentElement)) return;
       if(title==='Link settings'&&(wgAssigned(n)||!['mtu','mss','descr'].some(k=>get(n,k)))) return;
       if(title==='Interface'&&wgAssigned(n)||title==='IPv6 interface'&&wgAssigned(n.parentElement)) return;
       const id=title+' #'+(i+1);
@@ -659,10 +690,28 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     check(/^lagg\d+$/.test(laggif)&&['lacp','roundrobin','loadbalance','failover','fec'].includes(proto),'unsupported name or aggregation mode');
     check(members.length>=2&&members.every(v=>v&&!occupied.has(v))&&new Set(members).size===members.length,'map every member to an unused physical port');
     check(!occupied.has(laggif)&&!parents.has(laggif),'aggregation device already assigned');
-    insert(laggs,'lagg',{laggif,proto,members:members.join(','),descr:get(n,'descr')},['laggif']);
+    const fields={laggif,proto,members:members.join(','),descr:get(n,'descr')},keys=['laggif','proto','members','descr'];
+    if(proto==='failover'&&get(n,'failovermaster')){
+      const master=get(n,'failovermaster'),primary=master==='auto'?members[0]:spare.get(master);
+      check(members.includes(primary),'failover primary is not a mapped member');
+      fields.primary_member=primary;
+      keys.push('failovermaster');
+    }
+    if(proto==='lacp'&&get(n,'lacptimeout')){
+      check(['fast','slow'].includes(get(n,'lacptimeout')),'unsupported LACP timeout');
+      fields.lacp_fast_timeout=get(n,'lacptimeout')==='fast'?'1':'0';
+      keys.push('lacptimeout');
+    }
+    if(['lacp','loadbalance'].includes(proto)&&get(n,'lagghash')){
+      const layers=get(n,'lagghash').split(',');
+      check(layers.every(v=>['l2','l3','l4'].includes(v))&&new Set(layers).size===layers.length,'unsupported aggregation hash');
+      fields.lagghash=layers.join(',');
+      keys.push('lagghash');
+    }
+    insert(laggs,'lagg',fields,['laggif']);
     parents.set(laggif,laggif);
     members.forEach(v=>occupied.add(v));
-    return [laggif+' · '+members.join(', ')+' · verify switch and assign manually','laggif proto members descr'];
+    return [laggif+' · '+members.join(', ')+' · verify switch and assign manually',keys.join(' ')];
   });
   record('bridges > bridged','Bridge',n=>{
     requireOpt('bridging','bridge creation');
@@ -670,9 +719,26 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     check(/^bridge\d+$/.test(bridgeif)&&!occupied.has(bridgeif),'invalid or assigned bridge name');
     check(members.length>=2&&members.every(id=>/^opt\d+$/.test(id)&&device(id)&&!/^(lo|gre|bridge)/.test(device(id)))&&new Set(members).size===members.length,'requires distinct assigned OPT interfaces');
     check(!children(bridges,'bridged').some(row=>get(row,'members').split(',').some(id=>members.includes(id))),'bridge member already in use');
-    check(!get(n,'stp')&&!get(n,'private')&&!get(n,'span')&&!child(n,'enablestp'),'review spanning tree, private or mirror ports manually');
-    insert(bridges,'bridged',{bridgeif,members:members.join(','),proto:'rstp',descr:get(n,'descr')},['bridgeif']);
-    return [bridgeif+' · '+members.join(', ')+' · verify filtering and loops','bridgeif members descr'];
+    check(!get(n,'span'),'mirror ports require manual configuration');
+    const enabled=flag(n,'enablestp')==='1',proto=get(n,'proto')||'rstp';
+    check(['rstp','stp'].includes(proto)&&(!get(n,'stp')||enabled),'invalid spanning tree settings');
+    const fields={bridgeif,members:members.join(','),proto,descr:get(n,'descr'),enablestp:enabled?'1':'0'};
+    for(const key of ['stp','edge','autoedge','ptp','autoptp','static','private']){
+      if(!get(n,key)) continue;
+      const ports=get(n,key).split(',');
+      check(ports.every(v=>members.includes(v))&&ports.length===new Set(ports).size,'invalid '+key+' port list');
+      fields[key]=ports.join(',');
+    }
+    check(!enabled||fields.stp,'select spanning tree members manually');
+    if(enabled) check(!['priority','hellotime','ifpriority','ifpathcost'].some(k=>get(n,k)),'custom spanning tree priorities and costs require review');
+    for(const [key,min,max] of [['maxage',6,40],['fwdelay',4,30],['holdcnt',1,10],['maxaddr',1,2147483647],['timeout',0,2147483647]]){
+      const v=get(n,key);
+      if(!v) continue;
+      check(min===0&&v==='0'||positive(v,max)&&+v>=min,'invalid '+key);
+      fields[key]=v;
+    }
+    insert(bridges,'bridged',fields,['bridgeif']);
+    return [bridgeif+' · '+members.join(', ')+' · verify filtering and loops',Object.keys(fields).join(' ')];
   });
   record('vlans > vlan','VLAN',n=>{
     const trunk=spare.get(get(n,'if'));
@@ -782,6 +848,61 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     groupInterfaces.add(ifname);
     return [ifname+' · '+members.join(', '),'ifname members descr'];
   });
+  // Validate the WAN and all dependent LANs together before editing any IPv6 assignment.
+  const dynamic6=assignments.filter(n=>['dhcp6','slaac','track6'].includes(get(n,'ipaddrv6'))&&!wgAssigned(n));
+  if(dynamic6.length){
+    try{
+      opt();
+      requireOpt('dynamic6','dynamic IPv6 and prefix delegation');
+      const source=dynamic6.find(n=>n.nodeName==='wan'),wan=child(interfaces,'wan');
+      const mode=get(source,'ipaddrv6'),size=get(source,'dhcp6-ia-pd-len')||'none';
+      const only=flag(source,'dhcp6prefixonly')==='1',hint=flag(source,'dhcp6-ia-pd-send-hint')==='1';
+      check(source&&device('wan')&&['dhcp6','slaac'].includes(mode),'requires a single WAN DHCPv6 or SLAAC parent');
+      check(!['dhcp6usev4iface','slaacusev4iface','adv_dhcp6_config_advanced','adv_dhcp6_config_file_override'].some(k=>flag(source,k)==='1'),'advanced or shared IPv6 client requires manual configuration');
+      check(['','dhcp6','slaac'].includes(get(wan,'ipaddrv6'))&&!get(wan,'gatewayv6')&&
+        !['dhcp6-prefix-id','dhcp6_assoc_pd','adv_dhcp6_config_file_override','adv_dhcp6_config_advanced'].some(k=>get(wan,k)),'preserving custom destination IPv6 client');
+      check(mode==='slaac'||/^(none|[0-9]|1[0-6])$/.test(size)&&(!(only||hint)||size!=='none'),'invalid delegation size or hint');
+      const ids=new Set(),links=[];
+      function claim(id){
+        check(mode==='dhcp6'&&size!=='none'&&/^(0|[1-9][0-9]{0,4})$/.test(id)&&+id<2**Number(size)&&!ids.has(id),'conflicting prefix ID or delegation too small');
+        ids.add(id);
+      }
+      for(const n of dynamic6){
+        if(n===source) continue;
+        const target=child(interfaces,n.nodeName),id=get(n,'track6-prefix-id')||'0';
+        check(get(n,'ipaddrv6')==='track6'&&get(n,'track6-interface')==='wan'&&device(n.nodeName),'requires mapped interfaces tracking WAN');
+        check(['','track6','idassoc6'].includes(get(target,'ipaddrv6'))&&['','wan'].includes(get(target,'track6-interface'))&&
+          !['gatewayv6','track6_prefix_range','track6_assoc_pd','track6_ifid'].some(k=>get(target,k)),'preserving different or customized IPv6 assignment');
+        claim(id);
+        links.push({n,target,id});
+      }
+      for(const dest of interfaces.children){
+        if(get(dest,'track6-interface')!=='wan'||!['track6','idassoc6'].includes(get(dest,'ipaddrv6'))||links.some(l=>l.target===dest)) continue;
+        check(!get(dest,'track6_prefix_range')&&!get(dest,'track6_assoc_pd'),'existing assignment uses a reserved range or IAID');
+        claim(get(dest,'track6-prefix-id')||'0');
+      }
+      ensure(wan,'ipaddrv6').textContent=mode;
+      for(const key of ['dhcp6prefixonly','dhcp6-ia-pd-send-hint','dhcp6-ia-pd-len']) child(wan,key)?.remove();
+      if(mode==='dhcp6'){
+        append(wan,'dhcp6-ia-pd-len').textContent=size;
+        if(only) append(wan,'dhcp6prefixonly').textContent='1';
+        if(hint) append(wan,'dhcp6-ia-pd-send-hint').textContent='1';
+        mark(source,'dhcp6prefixonly','dhcp6-ia-pd-send-hint','dhcp6-ia-pd-len');
+      }
+      mark(source,'ipaddrv6');
+      added.push('WAN IPv6 · '+mode+(mode==='dhcp6'&&size!=='none'?' · request /'+(64-Number(size)):'')+' · verify ISP requirements');
+      for(const {n,target,id} of links){
+        ensure(target,'ipaddrv6').textContent='idassoc6';
+        ensure(target,'track6-interface').textContent='wan';
+        ensure(target,'track6-prefix-id').textContent=id;
+        mark(n,'ipaddrv6','track6-interface','track6-prefix-id');
+        added.push(n.nodeName+' · delegated prefix ID '+id+' · review advertisements and DHCPv6');
+      }
+    }catch(e){
+      if(e.constructor!==Error) throw e;
+      skipped.push('Dynamic IPv6 · '+e.message);
+    }
+  }
   record('interfaces > * > ipaddrv6','IPv6 interface',n=>{
     opt();
     const parent=n.parentElement,id=parent.nodeName,dest=child(interfaces,id);
@@ -923,11 +1044,19 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
   });
   for(const key of ['remoteserver','remoteserver2','remoteserver3']){
     record('syslog > '+key,'Syslog '+key,n=>{
-      const parts=n.textContent.trim().split(':'), [hostname,port='514']=parts;
-      check(parts.length<=2 && domain(hostname) && /^\d+$/.test(port) && +port>0 && +port<=65535,'unsupported endpoint');
-      insert(model(op,'Syslog'),'destination',{enabled:'0',hostname,port,transport:'udp4'},['hostname','port'],'destinations');
+      const raw=n.textContent.trim(),parent=n.parentElement;
+      const endpoint=ip6(raw)!==null?[raw,raw]:raw.match(/^(?:\[([a-f0-9:]+)\]|([^:\[\]]+))(?::([0-9]+))?$/i);
+      const hostname=endpoint?.[1]||endpoint?.[2],p=endpoint?.[3]||'514';
+      check(hostname&&port(p)&&(endpoint[1]?ip6(hostname)!==null:address(hostname)),'unsupported endpoint');
+      const proto=get(parent,'ipproto'),format=get(parent,'format');
+      const v6=ip6(hostname)!==null||!ipv4(hostname)&&proto==='ipv6';
+      const fields={enabled:'0',hostname,port:p,transport:v6?'udp6':'udp4'};
+      if(['rfc3164','rfc5424'].includes(format)) fields.rfc5424=format==='rfc5424'?'1':'0';
+      insert(model(op,'Syslog'),'destination',fields,['hostname','port','transport'],'destinations');
+      if(fields.rfc5424) mark(parent,'format');
+      if(!isIP(hostname)&&['ipv4','ipv6'].includes(proto)) mark(parent,'ipproto');
       used.add(n);
-      return [hostname+':'+port+' · disabled',''];
+      return [(v6?'['+hostname+']':hostname)+':'+p+' · disabled',''];
     });
   }
   const groupRoot=child(root,'gateways')||(root&&src.querySelector(':scope > gateways > gateway_group')?append(root,'gateways'):null);
@@ -980,6 +1109,54 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       if(value) shaperRefs.set(value,shaperRefs.has(value)?null:{id:uuid(target),kind});
     }
   }
+  function queueSettings(n,pipe){
+    const data={mask:'none'},keys=[];
+    function integer(source,dest,max,min=1){
+      const raw=get(n,source);
+      if(!raw||raw==='0') return;
+      check(positive(raw,max)&&+raw>=min,'unsupported '+source);
+      data[dest]=raw;
+      keys.push(source);
+    }
+    const mask=get(n,'mask'),v4=get(n,'maskbits'),v6=get(n,'maskbitsv6');
+    if(['srcaddress','dstaddress'].includes(mask)){
+      // OPNsense renders just one family and always uses a host-length mask.
+      const onlyV6=(!v4||v4==='0')&&v6==='128';
+      const onlyV4=(!v6||v6==='0')&&(!v4||v4==='32');
+      if(onlyV6||onlyV4){
+        data.mask=mask.slice(0,3)+(onlyV6?'-ip6':'-ip');
+        keys.push('mask','maskbits','maskbitsv6');
+      }
+    }else if(mask==='none') keys.push('mask');
+    integer('buckets','buckets',65535);
+    const scheduler=pipe?get(n,'sched'):'',aqm=get(n,'aqm');
+    if(pipe){
+      integer('delay','delay',3000);
+      integer('qlimit','queue',100,2);
+      if(['fifo','rr','qfq','fq_codel','fq_pie'].includes(scheduler)){
+        data.scheduler=scheduler;
+        keys.push('sched');
+      }
+    }
+    if(scheduler==='fq_codel'||aqm==='codel'&&scheduler!=='fq_pie'){
+      const fq=scheduler==='fq_codel',prefix=fq?'param_fq_codel_':'param_codel_';
+      if(fq){
+        for(const option of ['quantum','limit','flows']) integer(prefix+option,'fqcodel_'+option,65535);
+      }else{
+        data.codel_enable='1';
+        keys.push('aqm');
+      }
+      for(const option of ['target','interval']) integer(prefix+option,'codel_'+option,10000);
+      if(child(n,'ecn')){
+        data.codel_ecn_enable=flag(n,'ecn');
+        keys.push('ecn');
+      }
+    }else if(aqm==='pie'&&scheduler!=='fq_pie'){
+      data.pie_enable='1';
+      keys.push('aqm');
+    }
+    return {data,keys};
+  }
   for(const kind of ['dnshaper','shaper']){
     record(kind+' > queue',kind==='dnshaper'?'Limiter':'Shaper',n=>{
       const limit=kind==='dnshaper';
@@ -992,9 +1169,10 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       check(positive(bandwidth)&&units.has(unit),'requires an absolute bit rate');
       const description=(limit?'Limiter ':'ALTQ ')+(get(n,'name')||get(n,'interface'));
       const number=nextNumber(child(shaper,'pipes'),'pipe','number');
-      const mask=({srcaddress:'src-ip',dstaddress:'dst-ip'})[get(n,'mask')];
+      const settings=limit?queueSettings(n,true):{data:{mask:'none'},keys:[]};
       const pipe=insert(shaper,'pipe',{enabled:'0',number,bandwidth,bandwidthMetric:units.get(unit),
-        mask:typeof mask==='string'?mask:'none',description},['description'],'pipes');
+        ...settings.data,description},['description'],'pipes');
+      mark(n,...settings.keys);
       pipeMap.set(n,uuid(pipe));
       if(limit){
         rememberShaper(n,pipe,'pipe');
@@ -1007,7 +1185,9 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       check(pipe&&positive(weight,100),'requires converted parent and weight 1–100');
       const number=nextNumber(child(shaper,'queues'),'queue','number');
       const description=get(n,'name')||'Queue '+number;
-      const queue=insert(shaper,'queue',{enabled:'0',number,pipe,weight,description,mask:'none'},['description','pipe'],'queues');
+      const settings=kind==='dnshaper'?queueSettings(n,false):{data:{mask:'none'},keys:[]};
+      const queue=insert(shaper,'queue',{enabled:'0',number,pipe,weight,description,...settings.data},['description','pipe'],'queues');
+      mark(n,...settings.keys);
       if(kind==='dnshaper') rememberShaper(n,queue,'queue');
       return [description+' · disabled','weight name'];
     });
@@ -1293,9 +1473,10 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
   record('dhcpdv6 > * > staticmap','Kea DHCPv6',n=>{
     const id=n.parentElement.nodeName,ip=fixedV6(id,get(n,'ipaddrv6')),duid=get(n,'duid').toLowerCase().replaceAll('-',':');
     const hostname=get(n,'hostname');
-    check(ip6(ip)!==null&&/^(?:[a-f0-9]{2}:){3,129}[a-f0-9]{2}$/.test(duid)&&(!hostname||label(hostname))&&!child(n,'disabled'),'requires full IPv6, DUID and valid optional hostname');
+    check(ip6(ip)!==null&&/^(?:[a-f0-9]{2}:){3,129}[a-f0-9]{2}$/.test(duid)&&ip6(ip)>0n&&(!hostname||label(hostname))&&!child(n,'disabled'),'requires full IPv6, DUID and valid optional hostname');
     const [backend,subnet]=subnetFor(6,id,ip);
-    check(!children(child(backend,'reservations'),'reservation').some(r=>ip6(get(r,'ip_address'))===ip6(ip)),'duplicate address');
+    check(!children(child(backend,'reservations'),'reservation').some(r=>
+      ip6(get(r,'ip_address'))===ip6(ip)||get(r,'duid').toLowerCase()===duid),'duplicate address or DUID');
     const fields={subnet:uuid(subnet),ip_address:ip,duid,hostname,description:get(n,'descr')};
     const reservation=insert(backend,'reservation',fields,['duid','subnet'],'reservations');
     reservations6.set(n,{reservation,backend,subnet});
@@ -1512,7 +1693,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
         const values=[];
         for(const [key,target] of Object.entries(options)){
           if(!child(n,key)) continue;
-          const on=['duplicate_cn','remote_cert_tls'].includes(key)?flag(n,key)==='1':
+          const on=key==='duplicate_cn'?flag(n,key)==='1':
             ['yes','true','1','on','enabled'].includes(get(n,key));
           if(on) values.push(target);
           keys.push(key);
@@ -2062,10 +2243,44 @@ async function verifyWireGuardKeys(pairs){
     check(jwk.x===pub.replaceAll('+','-').replaceAll('/','_').replace(/=+$/,''),'WireGuard public and private keys do not match. Check the source or import disabled.');
   }
 }
+// Use the XML converters for tabular inputs so conflict and model checks stay identical.
+function expandTable(records,root,opts,added,skipped,used,keyChecks){
+  const {section,tag}=records.table;
+  check(root,'This CSV layout requires a destination OPNsense XML backup.');
+  const src=document.implementation.createDocument(null,'pfsense').documentElement;
+  const group=append(src,section);
+  for(const [i,r] of records.entries()){
+    let parent=group;
+    if(tag==='staticmap'){
+      if(!logical(r.interface)){
+        skipped.push('CSV row '+(i+2)+' — use wan, lan or opt followed by a number');
+        continue;
+      }
+      parent=ensure(group,r.interface);
+    }
+    r.node=append(parent,tag);
+    for(const [key,value] of Object.entries(r)){
+      if(key==='node'||key==='interface'&&tag==='staticmap'||['disabled','pdprefix'].includes(key)&&!value) continue;
+      append(r.node,key).textContent=value;
+    }
+  }
+  expand(src,root,{...opts,newKea:false},added,skipped,used,keyChecks);
+  return records.columns.map(({path,key})=>{
+    let mapped=0;
+    for(const r of records){
+      if(!r.node||!key) continue;
+      const assigned=tag==='staticmap'&&key==='interface';
+      const recordKey=tag==='hosts'?'ip':section==='dhcpd'?'ipaddr':'ipaddrv6';
+      const field=child(r.node,assigned||key==='disabled'?recordKey:key);
+      if((field&&used.has(field))||(key==='pdprefix'&&!r.pdprefix&&used.has(child(r.node,'ipaddrv6')))) mapped++;
+    }
+    return {path,mapped,review:records.length-mapped};
+  });
+}
 function migrate(source,target,opts={}){
   const src=source.startsWith('<')?xml(source,'pfsense'):null;
   const used=new WeakSet();
-  const records=src?readSource(src):csv(source);
+  const records=src?readSource(src):csv(source,opts);
   const root=target===null?null:xml(target,'opnsense');
   check(!root || (root.querySelector(':scope > system') && root.querySelector(':scope > interfaces > lan, :scope > interfaces > wan')),
     'Use a full OPNsense backup with system and interface settings.');
@@ -2096,7 +2311,7 @@ function migrate(source,target,opts={}){
     visit(alias);
     return [...result];
   }
-  for(const r of records){
+  if(!records.table) for(const r of records){
     if(root&&src&&opts.kea4&&r.mac!==undefined) continue;
     const id='name' in r ? 'Alias '+r.name : [r.iface,r.host,r.ip,r.mac].filter(Boolean).join(' · ');
     try {
@@ -2104,6 +2319,7 @@ function migrate(source,target,opts={}){
       if('name' in r){
         check(root,'requires an OPNsense backup');
         check(model,'target has no versioned Alias model');
+        check(!r.disabled,'disabled alias');
         check(/^[a-z][a-z0-9_]{0,30}$/i.test(r.name),'unsupported name');
         check(!names.has(r.name.toLowerCase()),'duplicate alias');
         const data={enabled:'1',name:r.name,type:r.type,description:r.descr,counters:'0'};
@@ -2154,7 +2370,7 @@ function migrate(source,target,opts={}){
   }
   const keyChecks=[];
   if(src) expand(src,root,opts,added,skipped,used,keyChecks);
-  const audit=src?inventory(src,used):records.columns.map(({path,key})=>{
+  const audit=src?inventory(src,used):records.table?expandTable(records,root,opts,added,skipped,used,keyChecks):records.columns.map(({path,key})=>{
     const mapped=key?records.reduce((sum,r)=>sum+Number(used.has(r)&&(key!=='updatefreq'||r.type==='urltable')),0):0;
     return {path,mapped,review:records.length-mapped};
   });
@@ -2197,7 +2413,7 @@ convert.onclick=async()=>{
       show('summary',title,details);
       show('div',list.join('\n'),details).style.whiteSpace='pre-wrap';
     }
-    show('p',areas.length?'Partial migration. Existing allow rules stay active. Imported rules, forwards, routes, gateways and syslog targets are staged disabled. Unbound hosts stay disabled unless publication was selected. Verify mappings, order, DNS and service settings. VPNs (unless WireGuard activation was selected), new accounts, portals, shapers, dynamic DNS, relays and scheduled tasks also start disabled. Finish authentication, plugins and all unmapped settings manually.':'CSV supports reservations and aliases. The field comparison lists skipped columns and records.');
+    show('p',areas.length?'Partial migration. Existing allow rules stay active. Imported rules, forwards, routes, gateways and syslog targets are staged disabled. Unbound hosts stay disabled unless publication was selected. Verify mappings, order, DNS and service settings. VPNs (unless WireGuard activation was selected), new accounts, portals, shapers, dynamic DNS, relays and scheduled tasks also start disabled. Finish authentication, plugins and all unmapped settings manually.':'Check the field comparison for skipped columns and records. Gateways and routes start disabled. Review DNS publication and DHCP assignments before restoring.');
     if(areas.length){
       const todo=areas.map(key=>key+' · '+(Object.hasOwn(checklist,key)?checklist[key]:'Review separately. No automatic mapping.'));
       const guide=show('details','');

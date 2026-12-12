@@ -18,6 +18,14 @@ The browser converter was tested with synthetic pfSense-format XML and CSV. Thre
 - The lab explicitly enabled the OpenVPN instances and IPsec connections and children before restore. The targets already allowed the specific test traffic. OpenVPN assigned 10.70.0.2 and answered pings to 10.70.0.1. IPsec required the global service switch and lab routes to the opposite subnet because the isolated segment lacked a default gateway. IKEv2 established with AES-256, SHA-256 and group 14. ESP used AES-128-GCM. Encrypted packet counters advanced in both directions on the first three successful probes.
 - An IPv6 fixture exercised static /64 suffixes, a Kea delegation pool, an in-subnet reservation prefix, router advertisements, IPv4 and IPv6 relays on one interface and an Unbound ACL. All 32 models passed after fixing the reservation prefix check. A separate NAT fixture with a linked range, outbound IPv4 and IPv6, prefix translation and subnet 1:1 passed the same model checks. These are configuration checks only.
 
+### Traffic and combined imports
+
+The three tunnels ran side by side for 45 rounds at one-minute intervals. Every round sent three ICMP probes per tunnel from the client router. WireGuard, OpenVPN and IPsec each returned **135 of 135**. The samples recorded 22 distinct WireGuard handshake timestamps, three IKE associations and five installed ESP associations across rekeys. A later check in the reverse direction returned three of three on each tunnel. This used a fixed pair of routers on an isolated network. Internet NAT traversal, mobile clients and external authentication remain untested.
+
+The lab also applied five CSV tables in sequence to a 26.7 backup with test subnets. Both Kea reservation types, Unbound hosts, a gateway and a route were merged. Adding the limiter and IPv6 syslog fixture produced a restore that passed all 32 model checks. Hardware-specific bridge and link aggregation extensions received synthetic browser tests only.
+
+The dynamic IPv6 test passed all 32 model checks. After a reboot, the generated DHCPv6 client configuration requested a /56 delegation without an IA-NA address. The LAN entry used the expected interface, SLA ID 12 and SLA length 8. The lab had no upstream ISP, so prefix acquisition and renewal remain unverified.
+
 ## Method and limits
 
 1. The lab exported a fresh target XML from each guest and generated backup input with the same browser converter distributed here. A PHP harness called the [core restoreBackup method](https://github.com/opnsense/core/blob/26.7/src/opnsense/mvc/app/library/OPNsense/Core/Config.php) inside each guest. This exercises the configuration restore path without driving the graphical upload form.

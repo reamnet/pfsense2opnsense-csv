@@ -4,11 +4,40 @@ DHCP reservation,ip / ipaddr / ipaddress,Required,ip_address,dnsmasq/hosts/ip,Ma
 DHCP reservation,hostname / host,Optional,hostname,dnsmasq/hosts/host,Mapped in browser tests,Single hostname label
 DHCP reservation,domain,Optional,domain,dnsmasq/hosts/domain,Mapped in browser tests,Requires a valid hostname
 DHCP reservation,descr / description,Optional,description,dnsmasq/hosts/descr,Mapped in browser tests,Optional description
+DHCP reservation,disabled,Optional,Row excluded,Row excluded,Mapped in browser tests,Disabled reservations are excluded
 Firewall alias,name,Required,Requires XML,OPNsense/Firewall/Alias/aliases/alias/name,Mapped in browser tests,Unique alias name
 Firewall alias,type,Required,Requires XML,OPNsense/Firewall/Alias/aliases/alias/type,Mapped in browser tests,"host, network, port, mac, url or urltable"
 Firewall alias,address / content,Required,Requires XML,OPNsense/Firewall/Alias/aliases/alias/content,Mapped in browser tests,Same-type lists flattened or single unauthenticated HTTPS feed
 Firewall alias,descr / description,Optional,Requires XML,OPNsense/Firewall/Alias/aliases/alias/description,Mapped in browser tests,Optional description
 Firewall alias,updatefreq,Required for urltable,Requires XML,OPNsense/Firewall/Alias/aliases/alias/updatefreq,Mapped in browser tests,"Refresh in days, URL tables start disabled"
+Firewall alias,disabled,Optional,Row excluded,Row excluded,Mapped in browser tests,Disabled aliases are excluded
+Kea IPv4,interface / iface,Required,Requires XML,OPNsense/Kea/dhcp4/reservations/reservation/subnet,Mapped in browser tests,Selects a unique existing subnet using the address and interface
+Kea IPv4,mac / macaddress / hwaddr / hwaddress,Required,Requires XML,OPNsense/Kea/dhcp4/reservations/reservation/hw_address,Mapped in browser tests,Unicast MAC
+Kea IPv4,ip / ipaddr / ipaddress,Required,Requires XML,OPNsense/Kea/dhcp4/reservations/reservation/ip_address,Mapped in browser tests,IPv4 in target subnet
+Kea IPv4,hostname / host,Optional,Requires XML,OPNsense/Kea/dhcp4/reservations/reservation/hostname,Mapped in browser tests,Single hostname label
+Kea IPv4,descr / description,Optional,Requires XML,OPNsense/Kea/dhcp4/reservations/reservation/description,Mapped in browser tests,Description
+Kea IPv4,disabled,Optional,Requires XML,OPNsense/Kea/dhcp4/reservations/reservation (row excluded),Mapped in browser tests,Disabled reservations are excluded
+Kea IPv6,interface / iface,Required,Requires XML,OPNsense/Kea/dhcp6/reservations/reservation/subnet,Mapped in browser tests,Selects a unique existing subnet using the address and interface
+Kea IPv6,duid,Required,Requires XML,OPNsense/Kea/dhcp6/reservations/reservation/duid,Mapped in browser tests,Hexadecimal DUID
+Kea IPv6,ipaddrv6 / ipv6 / ip6address,Required,Requires XML,OPNsense/Kea/dhcp6/reservations/reservation/ip_address,Mapped in browser tests,Full IPv6 address in target subnet
+Kea IPv6,hostname / host,Optional,Requires XML,OPNsense/Kea/dhcp6/reservations/reservation/hostname,Mapped in browser tests,Single hostname label
+Kea IPv6,descr / description,Optional,Requires XML,OPNsense/Kea/dhcp6/reservations/reservation/description,Mapped in browser tests,Description
+Kea IPv6,pdprefix,Optional,Requires XML,OPNsense/Kea/dhcp6/reservations/reservation/prefix,Mapped in browser tests,In-subnet delegated prefix
+Kea IPv6,disabled,Optional,Requires XML,OPNsense/Kea/dhcp6/reservations/reservation (row excluded),Mapped in browser tests,Disabled reservations are excluded
+Unbound host,host / hostname,Required,Requires XML,OPNsense/unboundplus/hosts/host/hostname,Mapped in browser tests,Hostname label or blank for zone apex
+Unbound host,domain,Required,Requires XML,OPNsense/unboundplus/hosts/host/domain,Mapped in browser tests,DNS zone
+Unbound host,ip / ipaddr / ipaddress,Required,Requires XML,OPNsense/unboundplus/hosts/host/server,Mapped in browser tests,"A or AAAA, quote comma-separated lists"
+Unbound host,descr / description,Optional,Requires XML,OPNsense/unboundplus/hosts/host/description,Mapped in browser tests,Description
+Unbound host,disabled,Optional,Requires XML,OPNsense/unboundplus/hosts/host/enabled,Mapped in browser tests,Disabled records stay disabled even if publishing is selected
+Gateway,name,Required,Requires XML,OPNsense/Gateways/gateway_item/name,Mapped in browser tests,Unique gateway name
+Gateway,interface / iface,Required,Requires XML,OPNsense/Gateways/gateway_item/interface,Mapped in browser tests,Assigned logical interface
+Gateway,gateway,Required,Requires XML,OPNsense/Gateways/gateway_item/gateway,Mapped in browser tests,IPv4 or IPv6 next hop
+Gateway,monitor,Optional,Requires XML,OPNsense/Gateways/gateway_item/monitor,Mapped in browser tests,Same family as gateway
+Gateway,weight,Optional,Requires XML,OPNsense/Gateways/gateway_item/weight,Mapped in browser tests,Integer 1 to 10
+Gateway,descr / description,Optional,Requires XML,OPNsense/Gateways/gateway_item/descr,Mapped in browser tests,Description
+Static route,network,Required,Requires XML,staticroutes/route/network,Mapped in browser tests,IPv4 or IPv6 CIDR
+Static route,gateway,Required,Requires XML,staticroutes/route/gateway,Mapped in browser tests,Existing matching gateway name
+Static route,descr / description,Optional,Requires XML,staticroutes/route/descr,Mapped in browser tests,Description
 CSV,All other columns,Ignored,,,Unmapped,Column names and counts appear in the field comparison. Other table layouts are rejected.
 pfSense XML,Aliases,XML input only,,aliases,Partial XML mapping,"Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds start disabled. Check refresh intervals. Rebuild authenticated and dynamic tables."
 pfSense XML,Captive Portal,XML input only,,captiveportal,Partial XML mapping,"Disabled zones with interface bindings, timeouts, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. Review authentication, blocked clients, direction, bandwidth, pages and rules."
@@ -20,15 +49,15 @@ pfSense XML,DHCP Server,XML input only,,dhcpd,Partial XML mapping,"IPv4 reservat
 pfSense XML,DHCPv6 Server,XML input only,,dhcpdv6,Partial XML mapping,"Kea DUID reservations, suffixes on matching static /64 links, address and delegated pools, in-subnet reservation prefixes, leases and DNS. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources."
 pfSense XML,Dynamic DNS,XML input only,,dyndnses,Partial XML mapping,"Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. Check provider authentication, API tokens and address detection."
 pfSense XML,Firewall Rules,XML input only,,filter,Partial XML mapping,"Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, states, limits, TCP flags, tags, schedules, gateways and limiters. Review ordering, implicit access, associations, policy routing and skipped advanced options."
-pfSense XML,Interfaces,XML input only,,interfaces,Partial XML mapping,"Optional static IPv4 and IPv6, matching static gateway references, WAN DHCP and hostname, descriptions, MTU and MSS. Destination physical names stay in place. Check dynamic IPv6, PPPoE, port roles and gateway status."
+pfSense XML,Interfaces,XML input only,,interfaces,Partial XML mapping,"Optional static IPv4 and IPv6, gateway links, WAN DHCP, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Destination physical names stay in place. Verify DUID, ISP requirements, PPPoE, interface roles and gateway status."
 pfSense XML,IPsec,XML input only,,ipsec,Partial XML mapping,"Disabled fixed-peer IKE connections with ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, DPD delay, rekey timers and explicit start and close actions. Verify service activation, routes, lifetimes, NAT and EAP."
-pfSense XML,Limiters,XML input only,,dnshaper,Partial XML mapping,"Disabled fixed-rate pipes, supported masks and weighted child queues. Selected rule references are relinked. Review classifiers, bandwidth scheduling, masks and queue algorithms."
+pfSense XML,Limiters,XML input only,,dnshaper,Partial XML mapping,"Disabled pipes with fixed rates, packet queue limits, delays, buckets, host masks, scheduler choices, CoDel and FQ-CoDel settings, weighted queues and selected rule links. Rebuild classifiers and check schedules, dual-family masks, PIE parameters and latency."
 pfSense XML,NAT,XML input only,,nat,Partial XML mapping,"Disabled IPv4 and IPv6 forwards, port ranges, embedded pass and matching linked pass rules. Outbound address and port translation, subnet 1:1 and IPv6 prefix translation. Check NAT mode, rule order, reflection and unmatched links."
 pfSense XML,OpenVPN,XML input only,,openvpn,Partial XML mapping,"Disabled TLS clients and servers with CA and certificate links, IPv4 and IPv6 networks, routes, topology, ciphers, digest, keepalive, DNS, NTP and selected flags. Optional TLS keys and passwords. Review authentication, custom options, nonstandard key directions and shared-key designs."
 pfSense XML,Package Manager,XML input only,,installedpackages,Partial XML mapping,"WireGuard tunnel and peer keys, assigned or package addresses, MTU, endpoint, keepalive and UUID links. Optional OPT assignment, routes and activation with key validation. Review policy, DNS and default routes. Other plugins require separate setup."
 pfSense XML,RRD Data,XML input only,,rrddata,Separate export,Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.
 pfSense XML,Scheduled Tasks,XML input only,,cron,Partial XML mapping,"Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded."
-pfSense XML,Syslog,XML input only,,syslog,Partial XML mapping,"Remote UDP destinations staged disabled. Review transport, facilities and levels."
+pfSense XML,Syslog,XML input only,,syslog,Partial XML mapping,"Disabled remote UDP destinations, IPv4 and IPv6 literals, DNS names, ports and RFC 3164 or RFC 5424 selection. Review binding, facilities and severity levels."
 pfSense XML,System,XML input only,,system,Partial XML mapping,"Optional identity, timezone, NTP, DNS with mapped gateways, disabled users and groups with remapped member IDs. Rebuild privileges, passwords, MFA, SSH access, GUI settings and system accounts."
 pfSense XML,Static routes,XML input only,,staticroutes,Partial XML mapping,Disabled IPv4 and IPv6 routes via known matching gateways. Verify next hops.
 pfSense XML,System tunables,XML input only,,sysctl,Partial XML mapping,"Optional bounded additions for kern.ipc.somaxconn, net.inet.tcp.sendspace, net.inet.tcp.recvspace and net.inet.ip.intr_queue_maxlen. Verify kernel support and defaults first."
@@ -40,8 +69,8 @@ pfSense XML,gateways,XML input only,,gateways,Partial XML mapping,"Disabled IPv4
 pfSense XML,ca,XML input only,,ca,Partial XML mapping,"Optional base64 PEM authorities. Verify fingerprints, issuer order and trust. CA signing keys stay excluded."
 pfSense XML,cert,XML input only,,cert,Partial XML mapping,Optional base64 PEM certificates and selected private keys. Verify key pairs and rebind services manually.
 pfSense XML,virtualip,XML input only,,virtualip,Partial XML mapping,"Optional IP aliases, simple proxy ARP and CARP with VHID, advertisements and password. Verify failover, peers, ranges, address conflicts and synchronization in isolation."
-pfSense XML,bridges,XML input only,,bridges,Partial XML mapping,"Optional simple bridges joining OPT members. Verify isolation, loops, filtering and link state."
-pfSense XML,laggs,XML input only,,laggs,Partial XML mapping,Supply spare physical port mappings. Verify LAGG mode and switch configuration before assigning.
+pfSense XML,bridges,XML input only,,bridges,Partial XML mapping,"Opt-in bridges on assigned OPT ports, STP or RSTP member settings, timers, private and static ports. Verify filtering and loops, custom port costs, priorities and mirror ports."
+pfSense XML,laggs,XML input only,,laggs,Partial XML mapping,"Mapped spare ports, protocol, failover primary, LACP timeout and supported hash layers. Verify switch configuration, hardware and assignments."
 pfSense XML,dhcrelay,XML input only,,dhcrelay,Partial XML mapping,"Disabled IPv4 relays with multiple mapped interfaces, a shared server list and agent option. Check for DHCP service conflicts and CARP dependencies."
 pfSense XML,schedules,XML input only,,schedules,Partial XML mapping,"Weekly and month/day time ranges. Verify timezone, daylight saving, date boundaries and rule associations."
 pfSense XML,ifgroups,XML input only,,ifgroups,Partial XML mapping,Interface groups with assigned members and references from disabled firewall rules. Verify group ordering and membership.

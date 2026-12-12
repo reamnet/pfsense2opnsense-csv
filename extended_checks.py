@@ -50,9 +50,6 @@ def check_nat(migrate):
     return result['output']
 
 
-def run_extended(migrate):
-    return [check_nat(migrate), check_v6(migrate)]
-
 IPV6 = """<pfsense><interfaces><lan><if>igb1</if><ipaddr>192.168.1.1</ipaddr><subnet>24</subnet>
   <ipaddrv6>2001:db8:5::1</ipaddrv6><subnetv6>64</subnetv6></lan></interfaces>
 <dhcpdv6><lan><enable/><range><from>::110</from><to>::220</to></range>
@@ -102,3 +99,113 @@ def check_v6(migrate):
     assert ET.fromstring(migrate(old, BASE, **options)['output']).findtext('.//pd_pool/prefix_len') == '60'
     assert migrate(old.replace('900:f::','900:e::'), BASE, **options)['skipped']
     return result['output']
+
+TABLES = [
+    ("interface,mac,ipaddr,hostname,descr,disabled\nlan,02:00:00:00:02:01,192.168.1.23,front,Desk,no", dict(kea4=True)),
+    ("interface;duid;ipaddrv6;hostname;pdprefix;descr\nlan;00:03:00:01:02:11:33:44:55:66;2001:db8:5::23;back;2001:db8:5:0:333::/80;Lab", {}),
+    ('host,domain,ip,description\napp,lab.test,"192.168.1.23,2001:db8:5::23",Test', {}),
+    ("name,interface,gateway,monitor,weight,description\nOFFICE,lan,192.168.1.5,192.168.1.6,2,East", {}),
+    ("network\tgateway\tdescr\n10.30.0.0/16\tOFFICE\tBranch", {}),
+]
+
+
+def check_tables(migrate):
+    base = BASE.replace('<nat/>','<nat/><staticroutes version="1.0.1"/>').replace(
+        '<OPNsense>', '<OPNsense><Gateways version="1.0.0"/>')
+    setup = IPV6.replace('<dhcpdv6>', '<dhcpd><lan><enable/></lan></dhcpd><dhcpdv6>')
+    target = migrate(setup,base,network=True,newKea=True,kea4=True)['output']
+    for csv_text,options in TABLES:
+        result = migrate(csv_text,target,**options)
+        assert len(result['added'])==(2 if 'pdprefix' in csv_text else 1) and not result['skipped'],result['skipped']
+        target = result['output']
+        assert migrate(csv_text,target,**options)['skipped']
+    tree = ET.fromstring(target)
+    assert tree.findtext(".//dhcp4/reservations/reservation/hw_address")=='02:00:00:00:02:01'
+    assert tree.findtext(".//dhcp6/reservations/reservation[hostname='back']/prefix")=='2001:db8:5:0:333::/80'
+    assert [r.findtext('rr') for r in tree.findall('.//unboundplus/hosts/host')]==['A','AAAA']
+    assert tree.findtext('.//unboundplus/hosts/host/enabled')=='0'
+    assert tree.findtext('.//gateway_item/disabled')=='1'
+    assert tree.findtext('.//gateway_item/weight')=='2'
+    assert tree.findtext('.//staticroutes/route/gateway')=='OFFICE'
+    assert tree.findtext('.//staticroutes/route/enabled')=='0'
+    bad4 = TABLES[0][0].replace('1.23','1.33')
+    for txt in [bad4.replace(',no',',yes'),bad4.replace('lan,','invalid,'),bad4.replace('1.33','2.33')]:
+        check = migrate(txt,target,kea4=True)
+        assert not check['added'] and check['skipped']
+    bad6 = TABLES[1][0].replace('lan;','wan;')
+    assert not migrate(bad6,target)['added']
+    assert not migrate(TABLES[-1][0],base)['added']
+    partial = migrate("host,domain,ip,owner\nnew,lab.test,192.168.1.9,SECRET\nwrong,lab.test,invalid,SECRET",target)
+    assert partial['audit'][0]['mapped']==1 and partial['audit'][3]['review']==2
+    assert 'SECRET' not in str(partial)
+    disabled_alias='name,type,address,disabled\nOffice,host,192.0.2.50,yes'
+    assert not migrate(disabled_alias,target)['added']
+    assert not migrate('mac,ipaddr,disabled\n02:00:00:00:00:02,192.168.1.4,1',None)['added']
+    blank_prefix='interface,duid,ipaddrv6,pdprefix\nlan,00:01:02:03,2001:db8:5::100,'
+    accepted=migrate(blank_prefix,target)
+    assert not accepted['skipped'] and not accepted['manual']
+    return target
+
+LIMITS = """<pfsense><syslog><ipproto>ipv6</ipproto><format>rfc5424</format>
+<remoteserver>[2001:db8::6]:1514</remoteserver><remoteserver2>log.lab.test</remoteserver2>
+<remoteserver3>192.0.2.10:514</remoteserver3></syslog>
+<dnshaper><queue><name>Download</name><number>12</number><bandwidth><item><bw>25</bw><bwscale>Mb</bwscale></item></bandwidth>
+<mask>dstaddress</mask><maskbits>32</maskbits><qlimit>80</qlimit><delay>20</delay><buckets>256</buckets>
+<sched>fq_codel</sched><param_fq_codel_quantum>1514</param_fq_codel_quantum>
+<param_fq_codel_limit>5120</param_fq_codel_limit><param_fq_codel_flows>512</param_fq_codel_flows>
+<param_fq_codel_target>5</param_fq_codel_target><param_fq_codel_interval>100</param_fq_codel_interval>
+<queue><name>LabClients</name><weight>20</weight><mask>srcaddress</mask><maskbitsv6>128</maskbitsv6>
+<aqm>codel</aqm><param_codel_target>8</param_codel_target><param_codel_interval>120</param_codel_interval><ecn>yes</ecn>
+</queue></queue></dnshaper></pfsense>"""
+
+
+def check_limits(migrate):
+    base = BASE.replace('</OPNsense>','<Syslog version="1.0.2"/><TrafficShaper version="1.0.3"/></OPNsense>')
+    result = migrate(LIMITS,base)
+    assert not result['skipped'],result['skipped']
+    tree = ET.fromstring(result['output'])
+    assert tree.findtext('.//destination/transport')=='udp6'
+    assert tree.findtext('.//destination/port')=='1514'
+    assert tree.findtext('.//destination[2]/rfc5424')=='1'
+    assert tree.findtext('.//destination[3]/transport')=='udp4'
+    assert tree.findtext('.//pipes/pipe/scheduler')=='fq_codel'
+    assert tree.findtext('.//pipes/pipe/fqcodel_quantum')=='1514'
+    assert tree.findtext('.//pipes/pipe/queue')=='80'
+    assert tree.findtext('.//pipes/pipe/mask')=='dst-ip'
+    assert tree.findtext('.//queues/queue/mask')=='src-ip6'
+    assert tree.findtext('.//queues/queue/codel_ecn_enable')=='1'
+    assert tree.findtext('.//queues/queue/codel_interval')=='120'
+    for before,after in [(':1514',':99999'),('>80<','>120<'),('>1514<','>-1<'),('>256<','>65536<')]:
+        assert migrate(LIMITS.replace(before,after),base)['skipped']
+    return result['output']
+
+DYNAMIC = """<pfsense><interfaces>
+<lan><if>igb1</if><ipaddr>192.168.1.1</ipaddr><subnet>24</subnet><ipaddrv6>track6</ipaddrv6>
+<track6-interface>wan</track6-interface><track6-prefix-id>12</track6-prefix-id></lan>
+<wan><if>igb0</if><ipaddr>dhcp</ipaddr><ipaddrv6>dhcp6</ipaddrv6>
+<dhcp6-ia-pd-len>8</dhcp6-ia-pd-len><dhcp6-ia-pd-send-hint/><dhcp6prefixonly/></wan>
+</interfaces></pfsense>"""
+
+
+def check_dynamic(migrate):
+    options = dict(network=True,dynamic6=True)
+    result = migrate(DYNAMIC,BASE,**options)
+    assert not result['skipped'],result['skipped']
+    tree = ET.fromstring(result['output'])
+    assert tree.findtext('interfaces/wan/dhcp6-ia-pd-len')=='8'
+    assert tree.findtext('interfaces/wan/dhcp6prefixonly')=='1'
+    assert tree.findtext('interfaces/wan/dhcp6-ia-pd-send-hint')=='1'
+    assert tree.findtext('interfaces/lan/ipaddrv6')=='idassoc6'
+    assert tree.findtext('interfaces/lan/track6-prefix-id')=='12'
+    assert any('/56' in row for row in result['added'])
+    assert migrate(DYNAMIC,BASE,network=True)['skipped']
+    for before,after in [('>8<','>3<'),('>12<','>256<'),('>wan<','>opt1<'),('>8<','>56<')]:
+        invalid=migrate(DYNAMIC.replace(before,after),BASE,**options)
+        assert invalid['skipped'] and ET.fromstring(invalid['output']).find('interfaces/wan/ipaddrv6') is None
+    other=BASE.replace('</interfaces>','<opt1><if>em2</if><ipaddrv6>idassoc6</ipaddrv6><track6-interface>wan</track6-interface><track6-prefix-id>12</track6-prefix-id></opt1></interfaces>')
+    assert migrate(DYNAMIC,other,**options)['skipped']
+    return result['output']
+
+
+def run_extended(migrate):
+    return [check_nat(migrate), check_v6(migrate), check_tables(migrate), check_limits(migrate), check_dynamic(migrate)]

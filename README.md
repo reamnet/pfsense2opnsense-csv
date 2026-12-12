@@ -20,6 +20,10 @@ Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. Th
 - **DNS overrides** require a resolver that clients can reach. The 26.7 lab image ran Unbound on port 53 and Dnsmasq on 53053. Select Unbound for source Dnsmasq host overrides if appropriate. Unbound hosts and aliases start disabled unless you select publication on an already enabled resolver. Verify both IPv4 and IPv6 with client queries.
 - **Secrets and access** require careful handling. Local accounts are disabled and receive new IDs. Review groups, reset passwords and assign privileges separately. Verify certificate fingerprints, key pairs, trust and expiry. CA signing keys are excluded. The key option can copy WireGuard, OpenVPN TLS and end-entity certificate private material. Other options can copy OpenVPN logins, IPsec secrets, Dynamic DNS credentials, SNMP communities and CARP passwords. A disabled record can still contain a secret. Existing destination secrets are retained. Keep every restore and report private.
 
+### Dynamic IPv6
+
+Select network changes and dynamic IPv6 together to transfer WAN DHCPv6 or SLAAC. A pfSense delegation size of `8` represents a /56. The converter checks each tracked prefix ID against that size, including existing OPNsense assignments, and maps tracking to identity association. Conflicting requests skip the group of dynamic IPv6 changes. Check ISP authentication, DUID, custom client options, router advertisements and which service is responsible for each subnet. Sending advertisements is a separate step. Static reservations with suffixes require the same static /64 on both sides.
+
 ### WireGuard
 
 1. Include package data on pfSense. For an assigned tunnel, the converter uses the interface IPs and MTU in preference to stale package addresses. Otherwise it reads the package address rows. Select key import to create tunnel instances and link peers.
@@ -51,6 +55,18 @@ servers,host,192.168.1.5 192.168.1.6,Servers
 
 For a URL table, include an additional `updatefreq` column in days and one HTTPS URL per record. Feeds start disabled. Verify the endpoint and content before enabling.
 
+Five more layouts can be merged with a full target XML. Use one table per file and keep each reviewed output as the destination for the next table. These examples use documentation addresses.
+
+| Table | Required header | Example row | Destination |
+|---|---|---|---|
+| Kea IPv4 | `interface,mac,ipaddr` | `lan,02:00:00:00:02:01,192.168.1.23` | Select Kea for DHCPv4. A matching subnet must exist. |
+| Kea IPv6 | `interface,duid,ipaddrv6` | `lan,00:03:00:01:02:11:33:44:55:66,2001:db8:5::23` | Matching subnet required. Optional `pdprefix` must be inside it. |
+| DNS host | `host,domain,ip` | `printer,lab.test,192.168.1.23` | Unbound, disabled by default. Quote lists of IPs. |
+| Gateway | `name,interface,gateway` | `OFFICE,lan,192.168.1.5` | Disabled. Optional `weight` and `monitor`. |
+| Static route | `network,gateway` | `10.30.0.0/16,OFFICE` | Disabled. Import the matching gateway first. |
+
+All layouts accept `descr` or `description`. Use `lan`, `wan` or `opt1` style interface IDs. The [comparison](conversion-coverage.csv) includes optional fields. Each CSV review shows skipped records and the field counts. Unknown columns are excluded from the output.
+
 Import a Hosts CSV under Services → Dnsmasq DNS & DHCP → Hosts after checking for conflicts. Import can update existing records.
 
 ## Development
@@ -58,6 +74,10 @@ Import a Hosts CSV under Services → Dnsmasq DNS & DHCP → Hosts after checkin
 Run `python3 -m http.server 8000 --bind 127.0.0.1` from the repository for local development. Run `python3 test.py` with Playwright for Python and Chromium installed. Tests use synthetic data.
 
 See the [Dnsmasq model](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Dnsmasq/Dnsmasq.xml), [Hosts CSV controller](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/controllers/OPNsense/Dnsmasq/Api/SettingsController.php), [Alias model](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Firewall/Alias.xml).
+
+### Regenerating the comparison
+
+Run `python3 -B coverage_export.py exports` with openpyxl installed to write a filterable workbook and comparison CSV. The script reads the public reference CSV and resolves line numbers in the current browser code. It does not use backup files. These optional development dependencies are unnecessary when running the converter.
 
 ### Optional model checks
 

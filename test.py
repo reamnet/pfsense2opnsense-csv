@@ -287,8 +287,8 @@ with sync_playwright() as pw:
     <staticroutes><route><network>2001:db8:ffff::/64</network><gateway>GW6</gateway></route></staticroutes>
     <dhcpd><lan><dnsserver>10.0.0.9</dnsserver><domain>example.org</domain></lan></dhcpd>
     <dhcpdv6><lan><dnsserver>2001:db8::9</dnsserver></lan></dhcpdv6>
-    <laggs><lagg><laggif>lagg0</laggif><members>igb2,igb3</members><proto>lacp</proto></lagg></laggs>
-    <bridges><bridged><bridgeif>bridge1</bridgeif><members>opt1,opt2</members></bridged></bridges>
+    <laggs><lagg><laggif>lagg0</laggif><members>igb2,igb3</members><proto>lacp</proto><lacptimeout>fast</lacptimeout><lagghash>l2,l3</lagghash></lagg></laggs>
+    <bridges><bridged><bridgeif>bridge1</bridgeif><members>opt1,opt2</members><enablestp/><proto>rstp</proto><stp>opt1,opt2</stp><private>opt2</private><maxage>20</maxage><fwdelay>15</fwdelay></bridged></bridges>
     <aliases><alias><name>outer</name><type>host</type><address>inner 10.0.0.20</address></alias>
     <alias><name>inner</name><type>host</type><address>2001:db8::4</address></alias>
     <alias><name>links</name><type>mac</type><address>02:00:00:00:00:01</address></alias></aliases>
@@ -305,6 +305,8 @@ with sync_playwright() as pw:
         './/aliases/alias/content':'2001:db8::4\n10.0.0.20','.//unboundplus/hosts/host/rr':'AAAA',
         'gateways/gateway_group/item':'GW6','staticroutes/route/gateway':'GW6',
         'system/dnsserver':'192.0.2.20','system/timeservers':'pool.ntp.org',
+        'laggs/lagg/lacp_fast_timeout':'1','laggs/lagg/lagghash':'l2,l3',
+        'bridges/bridged/enablestp':'1','bridges/bridged/stp':'opt1,opt2','bridges/bridged/private':'opt2',
         'laggs/lagg/members':'igc2,igc3','bridges/bridged/members':'opt1,opt2',
         './/subnet6/option_data/dns_servers':'2001:db8::9','.//subnet4/option_data/domain_name':'example.org'
     }.items():
@@ -555,6 +557,10 @@ with sync_playwright() as pw:
     guide=Path('COVERAGE.md').read_text()
     for (key,description),row in zip(coverage,reference):
         assert row[4]==key and row[6]==description.split(' · ',1)[-1] and row[6] in guide, key
+    from coverage_export import comparison
+    rows=comparison()
+    assert len(rows)==76 and sum(r[3]=='Mapped' for r in rows)==39
+    assert len({r[1] for r in rows if r[3]=='Mapped'})==7
     # Offline use should not require a server or a network request.
     offline=browser.new_page(viewport={'width':360,'height':800})
     requests=[]
@@ -569,6 +575,26 @@ with sync_playwright() as pw:
     offline.close()
     from extended_checks import run_extended
     extended = run_extended(migrate)
+    # Exercise CSV layout recognition and repeated XML merges via the actual file controls.
+    from extended_checks import TABLES
+    page.reload()
+    upload(1,extended[1].encode())
+    page.click('#options summary')
+    page.check('#kea4')
+    page.locator('input[type=file]').first.set_input_files(
+        dict(name='v6.csv',mimeType='text/csv',buffer=TABLES[1][0].encode()))
+    page.click('#convert')
+    with page.expect_download() as event:
+        page.click('#result button.primary')
+    assert event.value.suggested_filename=='opnsense-merged.xml'
+    assert ET.parse(event.value.path()).findtext(".//reservation[hostname='back']/ip_address")=='2001:db8:5::23'
+    for header in ('host,hostname,domain,ip', 'host,domain,ip,network,gateway'):
+        page.locator('input[type=file]').first.set_input_files(
+            dict(name='ambiguous.csv',mimeType='text/csv',buffer=(header+'\na,b,c,d').encode()))
+        page.click('#convert')
+        page.wait_for_selector('#error:not(:empty)')
+        assert 'Ambiguous CSV' in page.inner_text('#error')
+        assert not page.locator('#result button.primary').count()
     if os.environ.get('OPNSENSE_MODELS'):
         from model_check import check_models
         check_models(os.environ['OPNSENSE_MODELS'], [
