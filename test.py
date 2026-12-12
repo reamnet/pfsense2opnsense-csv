@@ -557,10 +557,13 @@ with sync_playwright() as pw:
     guide=Path('COVERAGE.md').read_text()
     for (key,description),row in zip(coverage,reference):
         assert row[4]==key and row[6]==description.split(' · ',1)[-1] and row[6] in guide, key
-    from coverage_export import comparison
+    from coverage_export import COLUMNS, comparison, markdown
     rows=comparison()
     assert len(rows)==76 and sum(r[3]=='Mapped' for r in rows)==39
     assert len({r[1] for r in rows if r[3]=='Mapped'})==7
+    assert Path('exports/COMPARISON.md').read_text(encoding='utf8')==markdown(rows)
+    with open('exports/Portshift-comparison.csv',encoding='utf-8-sig',newline='') as report:
+        assert list(csv.reader(report))==[COLUMNS,*[[str(cell) for cell in row] for row in rows]]
     # Offline use should not require a server or a network request.
     offline=browser.new_page(viewport={'width':360,'height':800})
     requests=[]
@@ -575,6 +578,8 @@ with sync_playwright() as pw:
     offline.close()
     from extended_checks import run_extended
     extended = run_extended(migrate)
+    from csv_checks import check_reference
+    extended.append(check_reference(migrate))
     # Exercise CSV layout recognition and repeated XML merges via the actual file controls.
     from extended_checks import TABLES
     page.reload()

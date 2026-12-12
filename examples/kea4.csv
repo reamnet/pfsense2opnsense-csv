@@ -1,0 +1,2 @@
+interface,mac,ip,hostname,descr,disabled
+lan,02:00:00:00:00:23,192.168.1.23,desk,Desk reservation,no

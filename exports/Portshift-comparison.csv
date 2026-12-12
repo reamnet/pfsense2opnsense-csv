@@ -1,0 +1,77 @@
+﻿#,Input,Column or section,Status,Implemented,Remaining work or limits,Destination or XML key,index.html lines
+1,DHCP reservation,mac / macaddress / hwaddr / hwaddress,Mapped,Unicast MAC,Required · hw_address,dnsmasq/hosts/hwaddr,"219, 2345"
+2,DHCP reservation,ip / ipaddr / ipaddress,Mapped,IPv4 only,Required · ip_address,dnsmasq/hosts/ip,"219, 2345"
+3,DHCP reservation,hostname / host,Mapped,Single hostname label,Optional · hostname,dnsmasq/hosts/host,"219, 2345"
+4,DHCP reservation,domain,Mapped,Requires a valid hostname,Optional · domain,dnsmasq/hosts/domain,"219, 2345"
+5,DHCP reservation,descr / description,Mapped,Optional description,Optional · description,dnsmasq/hosts/descr,"219, 2345"
+6,DHCP reservation,disabled,Mapped,Disabled reservations are excluded,Optional · Row excluded,Row excluded,"219, 2345"
+7,Firewall alias,name,Mapped,Unique alias name,Required · Requires XML,OPNsense/Firewall/Alias/aliases/alias/name,"219, 2298"
+8,Firewall alias,type,Mapped,"host, network, port, mac, url or urltable",Required · Requires XML,OPNsense/Firewall/Alias/aliases/alias/type,"219, 2298"
+9,Firewall alias,address / content,Mapped,Same-type lists flattened or single unauthenticated HTTPS feed,Required · Requires XML,OPNsense/Firewall/Alias/aliases/alias/content,"219, 2298"
+10,Firewall alias,descr / description,Mapped,Optional description,Optional · Requires XML,OPNsense/Firewall/Alias/aliases/alias/description,"219, 2298"
+11,Firewall alias,updatefreq,Mapped,"Refresh in days, URL tables start disabled",Required for urltable · Requires XML,OPNsense/Firewall/Alias/aliases/alias/updatefreq,"219, 2298"
+12,Firewall alias,disabled,Mapped,Disabled aliases are excluded,Optional · Row excluded,Row excluded,"219, 2298"
+13,Kea IPv4,interface / iface,Mapped,Selects a unique existing subnet using the address and interface,Required · Requires XML,OPNsense/Kea/dhcp4/reservations/reservation/subnet,"219, 1407"
+14,Kea IPv4,mac / macaddress / hwaddr / hwaddress,Mapped,Unicast MAC,Required · Requires XML,OPNsense/Kea/dhcp4/reservations/reservation/hw_address,"219, 1407"
+15,Kea IPv4,ip / ipaddr / ipaddress,Mapped,IPv4 in target subnet,Required · Requires XML,OPNsense/Kea/dhcp4/reservations/reservation/ip_address,"219, 1407"
+16,Kea IPv4,hostname / host,Mapped,Single hostname label,Optional · Requires XML,OPNsense/Kea/dhcp4/reservations/reservation/hostname,"219, 1407"
+17,Kea IPv4,descr / description,Mapped,Description,Optional · Requires XML,OPNsense/Kea/dhcp4/reservations/reservation/description,"219, 1407"
+18,Kea IPv4,disabled,Mapped,Disabled reservations are excluded,Optional · Requires XML,OPNsense/Kea/dhcp4/reservations/reservation (row excluded),"219, 1407"
+19,Kea IPv6,interface / iface,Mapped,Selects a unique existing subnet using the address and interface,Required · Requires XML,OPNsense/Kea/dhcp6/reservations/reservation/subnet,"219, 1473"
+20,Kea IPv6,duid,Mapped,Hexadecimal DUID,Required · Requires XML,OPNsense/Kea/dhcp6/reservations/reservation/duid,"219, 1473"
+21,Kea IPv6,ipaddrv6 / ipv6 / ip6address,Mapped,Full IPv6 address in target subnet,Required · Requires XML,OPNsense/Kea/dhcp6/reservations/reservation/ip_address,"219, 1473"
+22,Kea IPv6,hostname / host,Mapped,Single hostname label,Optional · Requires XML,OPNsense/Kea/dhcp6/reservations/reservation/hostname,"219, 1473"
+23,Kea IPv6,descr / description,Mapped,Description,Optional · Requires XML,OPNsense/Kea/dhcp6/reservations/reservation/description,"219, 1473"
+24,Kea IPv6,pdprefix,Mapped,In-subnet delegated prefix,Optional · Requires XML,OPNsense/Kea/dhcp6/reservations/reservation/prefix,"219, 1473"
+25,Kea IPv6,disabled,Mapped,Disabled reservations are excluded,Optional · Requires XML,OPNsense/Kea/dhcp6/reservations/reservation (row excluded),"219, 1473"
+26,Unbound host,host / hostname,Mapped,Hostname label or blank for zone apex,Required · Requires XML,OPNsense/unboundplus/hosts/host/hostname,"219, 998"
+27,Unbound host,domain,Mapped,DNS zone,Required · Requires XML,OPNsense/unboundplus/hosts/host/domain,"219, 998"
+28,Unbound host,ip / ipaddr / ipaddress,Mapped,"A or AAAA, quote comma-separated lists",Required · Requires XML,OPNsense/unboundplus/hosts/host/server,"219, 998"
+29,Unbound host,descr / description,Mapped,Description,Optional · Requires XML,OPNsense/unboundplus/hosts/host/description,"219, 998"
+30,Unbound host,disabled,Mapped,Disabled records stay disabled even if publishing is selected,Optional · Requires XML,OPNsense/unboundplus/hosts/host/enabled,"219, 998"
+31,Gateway,name,Mapped,Unique gateway name,Required · Requires XML,OPNsense/Gateways/gateway_item/name,"219, 787"
+32,Gateway,interface / iface,Mapped,Assigned logical interface,Required · Requires XML,OPNsense/Gateways/gateway_item/interface,"219, 787"
+33,Gateway,gateway,Mapped,IPv4 or IPv6 next hop,Required · Requires XML,OPNsense/Gateways/gateway_item/gateway,"219, 787"
+34,Gateway,monitor,Mapped,Same family as gateway,Optional · Requires XML,OPNsense/Gateways/gateway_item/monitor,"219, 787"
+35,Gateway,weight,Mapped,Integer 1 to 10,Optional · Requires XML,OPNsense/Gateways/gateway_item/weight,"219, 787"
+36,Gateway,descr / description,Mapped,Description,Optional · Requires XML,OPNsense/Gateways/gateway_item/descr,"219, 787"
+37,Static route,network,Mapped,IPv4 or IPv6 CIDR,Required · Requires XML,staticroutes/route/network,"219, 1079"
+38,Static route,gateway,Mapped,Existing matching gateway name,Required · Requires XML,staticroutes/route/gateway,"219, 1079"
+39,Static route,descr / description,Mapped,Description,Optional · Requires XML,staticroutes/route/descr,"219, 1079"
+40,CSV,All other columns,Unmapped,Field names and counts only,Column names and counts appear in the field comparison. Other table layouts are rejected.,,"219, 277"
+41,pfSense XML,Aliases,Partial,"Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds start disabled.",Check refresh intervals. Rebuild authenticated and dynamic tables.,aliases,2298
+42,pfSense XML,Captive Portal,Partial,"Disabled zones with interface bindings, timeouts, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions.","Review authentication, blocked clients, direction, bandwidth, pages and rules.",captiveportal,1608
+43,pfSense XML,Captive Portal Vouchers,Separate export,"Separate JSON plan with zone, roll, issued count and duration.",Check remaining tickets and reissue codes. No live sessions or original codes transfer.,voucher,2164
+44,pfSense XML,Dashboard Widgets,Partial,"Optional root dashboard layout if empty. Common widgets only, arranged on a new grid.",Check per-user layouts manually.,widgets,1085
+45,pfSense XML,DNS Forwarder,Partial,"Multiple addresses per host, CNAMEs and plain domain forwarding.","Check service bindings, existing records and advanced options.",dnsmasq,998
+46,pfSense XML,DNS Resolver,Partial,"A and AAAA host overrides, aliases, plain and TLS domain forwards, disabled network access lists.","Review DNSSEC, automatic ACLs, wildcard records and service bindings.",unbound,1299
+47,pfSense XML,DHCP Server,Partial,"IPv4 reservations, domains, multiple pools, default leases and selected DNS, gateway, time and boot options. Dnsmasq can replace one plain pool with consent. Kea can create static subnets on a disabled service.","Review custom options, exclusions and bindings.",dhcpd,978
+48,pfSense XML,DHCPv6 Server,Partial,"Kea DUID reservations, suffixes on matching static /64 links, address and delegated pools, in-subnet reservation prefixes, leases and DNS. Disabled router advertisements include modes, timers, priorities and DNS.","Review dynamic prefixes, routes and CARP sources.",dhcpdv6,1328
+49,pfSense XML,Dynamic DNS,Partial,"Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials.","Check provider authentication, API tokens and address detection.",dyndnses,1195
+50,pfSense XML,Firewall Rules,Partial,"Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, states, limits, TCP flags, tags, schedules, gateways and limiters.","Review ordering, implicit access, associations, policy routing and skipped advanced options.",filter,2081
+51,pfSense XML,Interfaces,Partial,"Optional static IPv4 and IPv6, gateway links, WAN DHCP, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Destination physical names stay in place.","Verify DUID, ISP requirements, PPPoE, interface roles and gateway status.",interfaces,852
+52,pfSense XML,IPsec,Partial,"Disabled fixed-peer IKE connections with ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, DPD delay, rekey timers and explicit start and close actions.","Verify service activation, routes, lifetimes, NAT and EAP.",ipsec,1790
+53,pfSense XML,Limiters,Partial,"Disabled pipes with fixed rates, packet queue limits, delays, buckets, host masks, scheduler choices, CoDel and FQ-CoDel settings, weighted queues and selected rule links.","Rebuild classifiers and check schedules, dual-family masks, PIE parameters and latency.",dnshaper,1112
+54,pfSense XML,NAT,Partial,"Disabled IPv4 and IPv6 forwards, port ranges, embedded pass and matching linked pass rules. Outbound address and port translation, subnet 1:1 and IPv6 prefix translation.","Check NAT mode, rule order, reflection and unmatched links.",nat,1944
+55,pfSense XML,OpenVPN,Partial,"Disabled TLS clients and servers with CA and certificate links, IPv4 and IPv6 networks, routes, topology, ciphers, digest, keepalive, DNS, NTP and selected flags. Optional TLS keys and passwords.","Review authentication, custom options, nonstandard key directions and shared-key designs.",openvpn,1636
+56,pfSense XML,Package Manager,Partial,"WireGuard tunnel and peer keys, assigned or package addresses, MTU, endpoint, keepalive and UUID links. Optional OPT assignment, routes and activation with key validation.","Review policy, DNS and default routes. Other plugins require separate setup.",installedpackages,564
+57,pfSense XML,RRD Data,Separate export,Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each.,Archive separately from the router restore.,rrddata,2164
+58,pfSense XML,Scheduled Tasks,Partial,"Disabled proposals for known bogon, alias and package refresh jobs with simple schedules.",Verify equivalent actions. Custom shell commands are excluded.,cron,1244
+59,pfSense XML,Syslog,Partial,"Disabled remote UDP destinations, IPv4 and IPv6 literals, DNS names, ports and RFC 3164 or RFC 5424 selection.","Review binding, facilities and severity levels.",syslog,1046
+60,pfSense XML,System,Partial,"Optional identity, timezone, NTP, DNS with mapped gateways, disabled users and groups with remapped member IDs.","Rebuild privileges, passwords, MFA, SSH access, GUI settings and system accounts.",system,504
+61,pfSense XML,Static routes,Partial,Disabled IPv4 and IPv6 routes via known matching gateways.,Verify next hops.,staticroutes,1079
+62,pfSense XML,System tunables,Partial,"Optional bounded additions for kern.ipc.somaxconn, net.inet.tcp.sendspace, net.inet.tcp.recvspace and net.inet.ip.intr_queue_maxlen.",Verify kernel support and defaults first.,sysctl,1234
+63,pfSense XML,SNMP Server,Partial,Fill empty contact and location on a disabled os-net-snmp installation. Optional read community if blank.,"Reconfigure listeners, access controls, SNMPv3, traps and write permissions.",snmpd,1221
+64,pfSense XML,Traffic Shaper,Partial,Disabled pipe proposals from absolute ALTQ bandwidth and weighted queues.,Rebuild policies and verify scheduler behavior.,shaper,1160
+65,pfSense XML,VLANs,Partial,802.1Q tags and priorities on mapped parents. Optionally create missing OPT assignments with the source enabled state.,Check trunk and switch settings.,vlans,743
+66,pfSense XML,Wake-on-LAN,Partial,Saved MAC entries on mapped interfaces with os-wol installed.,Check against your target backup and service version.,wol,1039
+67,pfSense XML,gateways,Partial,"Disabled IPv4 and IPv6 next hops, selected monitor parameters, weights, thresholds and failover groups.","Review active status, default routes and policy routing.",gateways,787
+68,pfSense XML,ca,Partial,Optional base64 PEM authorities.,"Verify fingerprints, issuer order and trust. CA signing keys stay excluded.",ca,1576
+69,pfSense XML,cert,Partial,Optional base64 PEM certificates and selected private keys.,Verify key pairs and rebind services manually.,cert,1576
+70,pfSense XML,virtualip,Partial,"Optional IP aliases, simple proxy ARP and CARP with VHID, advertisements and password.","Verify failover, peers, ranges, address conflicts and synchronization in isolation.",virtualip,1274
+71,pfSense XML,bridges,Partial,"Opt-in bridges on assigned OPT ports, STP or RSTP member settings, timers, private and static ports.","Verify filtering and loops, custom port costs, priorities and mirror ports.",bridges,716
+72,pfSense XML,laggs,Partial,"Mapped spare ports, protocol, failover primary, LACP timeout and supported hash layers.","Verify switch configuration, hardware and assignments.",laggs,687
+73,pfSense XML,dhcrelay,Partial,"Disabled IPv4 relays with multiple mapped interfaces, a shared server list and agent option.",Check for DHCP service conflicts and CARP dependencies.,dhcrelay,1311
+74,pfSense XML,schedules,Partial,Weekly and month/day time ranges.,"Verify timezone, daylight saving, date boundaries and rule associations.",schedules,1895
+75,pfSense XML,ifgroups,Partial,Interface groups with assigned members and references from disabled firewall rules.,Verify group ordering and membership.,ifgroups,842
+76,pfSense XML,dhcrelay6,Partial,"Disabled IPv6 relays with multiple interfaces, server lists and relay agent option.","Check competing servers, interface scope and CARP dependencies.",dhcrelay6,1311

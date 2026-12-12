@@ -35,6 +35,12 @@ The dynamic IPv6 test passed all 32 model checks. After a reboot, the generated 
 5. Full-model validation reported name errors for OPNsense-generated double-underscore network aliases. Creating a host alias through OPNsense's own model reproduced the warnings, while validation of the new entry returned zero errors. The group check also reported missing members on the built-in openvpn, enc0 and wireguard groups and a name warning for enc0. The imported group and its rule had no remaining errors after registration. Check the target UI on the exact release being deployed.
 6. Optional plugin mappings for Wake-on-LAN, Dynamic DNS and SNMP were tested against model files and synthetic records. Those plugins were absent on the base image. The lab did not contact providers or authenticate real credentials.
 
+## CSV field checks
+
+The [CSV regression suite](csv_checks.py) reads the reference and runs each [public sample](examples/) through the browser converter. It checks 39 layout-specific fields and 29 alternative header spellings. It compares output values at the documented OPNsense paths, checks subnet references, verifies the disabled flag and checks the standalone Dnsmasq CSV. Gateway and route samples run in order so the route uses the previously imported gateway. The URL table example stays disabled and the test makes no feed request.
+
+These checks used synthetic inputs. They verify conversion behavior. The native restore and tunnel tests above cover their stated configurations only.
+
 ## Repeating the checks
 
 Run `python3 -B test.py` with Python, Chromium and Playwright installed. The [development instructions](README.md#optional-model-checks) describe the optional upstream XML model check. The browser suite includes CSV and XML downloads, field counts, private-data exclusions, collision handling, UUID relations, option reset and a mobile-width sample conversion without network requests. The managed test browser blocked direct file navigation, so the offline layout test loaded the HTML from memory. Full browser XML tests used loopback HTTP.

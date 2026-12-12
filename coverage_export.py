@@ -11,6 +11,11 @@ COLUMNS = ['#', 'Input', 'Column or section', 'Status', 'Implemented',
            'Remaining work or limits', 'Destination or XML key', 'index.html lines']
 STATUS = {'Mapped in browser tests': 'Mapped', 'Partial XML mapping': 'Partial',
           'Unmapped': 'Unmapped', 'Separate export': 'Separate export'}
+EXAMPLES = {
+    'DHCP reservation': 'dnsmasq.csv', 'Firewall alias': 'aliases.csv',
+    'Kea IPv4': 'kea4.csv', 'Kea IPv6': 'kea6.csv', 'Unbound host': 'unbound.csv',
+    'Gateway': 'gateways.csv', 'Static route': 'routes.csv',
+}
 # Resolve entry points on every build so the comparison follows edits in the HTML.
 ENTRY = {
     'aliases': 'function resolveMembers(', 'dnsmasq': "record(service+' > hosts'",
@@ -52,14 +57,84 @@ def comparison():
     return rows
 
 
+def markdown(rows):
+    """Keep reference order and comparison IDs consistent across all three exports."""
+    counts = Counter(row[3] for row in rows)
+    with (ROOT/'conversion-coverage.csv').open(encoding='utf8', newline='') as stream:
+        reference = list(csv.reader(stream))[1:]
+    lines = [
+        '# Portshift conversion checklist', '',
+        f'This table matches all **{len(rows)} entries** in [conversion-coverage.csv](../conversion-coverage.csv) '
+        'to the browser converter. The numbers match the [CSV](Portshift-comparison.csv) and '
+        '[Excel workbook](Portshift-comparison.xlsx). Row 1 is the first data row after the header.', '',
+        '| Status | Entries | What this means |', '|---|---:|---|',
+        f"| Mapped | {counts['Mapped']} | A tested CSV field in one of {len(EXAMPLES)} layouts. The same header may occur in several layouts. |",
+        f"| Unmapped | {counts['Unmapped']} | One catch-all entry for unrecognized CSV columns. |",
+        f"| Partial | {counts['Partial']} | XML sections with some implemented settings. Review the remaining items below. |",
+        f"| Separate export | {counts['Separate export']} | Vouchers and graph history have separate outputs outside the restore. |",
+        '', '## How to read the results', '',
+        'The reference combines individual CSV fields and whole XML sections. These counts cannot measure '
+        'the percentage of a router that will migrate. For a specific backup, select **Review conversion** '
+        'in the [app](../index.html) and **Download field comparison CSV**. Inspect every row with a nonzero '
+        'review count and the list of skipped records. A mapped value can still require manual activation.',
+        '', 'The [browser tests](../csv_checks.py) read the seven synthetic examples below, check the XML '
+        'destinations and try each listed alternative header. For example, `ip`, `ipaddr` and `ipaddress` '
+        'are alternatives for a single field. Supply just one spelling in a file. Blank optional values '
+        'and unsupported input combinations can behave differently from the examples.',
+        '', 'Use **one layout per file**. All layouts except Dnsmasq require the destination XML. '
+        'For a full migration, use both routers’ XML backups. See the [migration guide](../README.md) '
+        'and [OPNsense 26.7 lab results](../LAB-VALIDATION.md).',
+    ]
+    notes = {
+        'DHCP reservation': 'Use the default Dnsmasq destination. Without a target backup the app produces a Hosts CSV.',
+        'Firewall alias': 'The sample URL is a placeholder. Replace it with a verified HTTPS feed before use. URL aliases start disabled.',
+        'Kea IPv4': 'Select Kea for DHCPv4. The example needs an existing subnet for 192.168.1.0/24 on lan.',
+        'Kea IPv6': 'Use a full IPv6 address. The example needs an existing 2001:db8:5::/64 subnet on lan. An out-of-subnet prefix is skipped separately.',
+        'Unbound host': 'Hosts start disabled unless publication is selected and Unbound is enabled. Quote comma-separated address lists.',
+        'Gateway': 'The new gateway starts disabled. Check the next hop before activating it.',
+        'Static route': 'Use a target containing the named gateway. The example references OFFICE from the gateway example. Routes start disabled.',
+    }
+    previous = None
+    for row, source in zip(rows, reference, strict=True):
+        num, kind, name, status, done, todo, key, refs = row
+        links = ', '.join(f'[L{n}](../index.html#L{n})' for n in refs.split(', '))
+        if kind != previous:
+            if kind in EXAMPLES:
+                lines += ['', f'## {kind}', '', notes[kind], '',
+                          f'[Example CSV](../examples/{EXAMPLES[kind]}) · Converter {links}', '',
+                          '| # | Accepted headers | Requirement | Status | CSV output | XML destination or action | Behavior |',
+                          '|---:|---|---|---|---|---|---|']
+            elif kind == 'CSV':
+                lines += ['', '## Other CSV columns', '']
+            else:
+                lines += ['', '## XML section comparison', '',
+                          'The first 26 rows here cover the pfSense backup menu. The last 10 cover additional XML sections. '
+                          'The XML keys identify the source sections. Code links point to an implementation entry point. '
+                          'WireGuard is in the Package Manager row.', '',
+                          '| # | Section and XML key | Status | Implemented | Remaining work or limits | Code |',
+                          '|---:|---|---|---|---|---|']
+            previous = kind
+        if kind in EXAMPLES:
+            headers = ' or '.join(f'`{h}`' for h in name.split(' / '))
+            destination = 'Skip the row' if name=='disabled' and kind!='Unbound host' else f'`{key}`'
+            lines.append(f'| {num} | {headers} | {source[2]} | {status} | {source[3]} | {destination} | {done} |')
+        elif kind=='CSV':
+            lines.append(f'**{num}. {name} — {status}.** {todo} Converter {links}.')
+        else:
+            label = f'{name} (`{key}`)' if name!=key else f'`{key}`'
+            lines.append(f'| {num} | {label} | {status} | {done} | {todo} | {links} |')
+    return '\n'.join(lines)+'\n'
+
+
 def export(folder):
     from openpyxl import Workbook, load_workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
     folder.mkdir(parents=True,exist_ok=True)
     rows = comparison()
+    (folder/'COMPARISON.md').write_text(markdown(rows),encoding='utf8')
     with (folder/'Portshift-comparison.csv').open('w',encoding='utf-8-sig',newline='') as stream:
-        csv.writer(stream).writerows([COLUMNS,*rows])
+        csv.writer(stream,lineterminator='\n').writerows([COLUMNS,*rows])
     book = Workbook()
     sheet = book.active
     sheet.title = 'Migration coverage'
@@ -70,7 +145,7 @@ def export(folder):
         sheet.column_dimensions[get_column_letter(i)].width=width
     for idx,heading in enumerate([
         'Portshift    /    pfSense to OPNsense    /    Migration coverage',
-        f"{counts['Mapped']} supported CSV fields across 7 layouts    •    {counts['Partial']} partial XML sections    •    {counts['Separate export']} separate exports",
+        f"{counts['Mapped']} supported CSV fields across {len(EXAMPLES)} layouts    •    {counts['Partial']} partial XML sections    •    {counts['Separate export']} separate exports",
         'Counts describe supported input formats. Use the app’s field comparison to check an individual backup.'
     ],1):
         sheet.merge_cells(start_row=idx,start_column=1,end_row=idx,end_column=8)
@@ -99,7 +174,9 @@ def export(folder):
     path=folder/'Portshift-comparison.xlsx'
     book.save(path)
     verify=load_workbook(path,read_only=True)
-    assert verify.active.max_row==len(rows)+4
+    actual = list(verify.active.iter_rows(min_row=4,values_only=True))
+    expected = [tuple(value if value!='' else None for value in row) for row in [COLUMNS,*rows]]
+    assert actual==expected, 'Workbook data differs from the comparison'
     verify.close()
     print(dict(counts))
 

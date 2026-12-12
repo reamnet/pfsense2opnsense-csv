@@ -2,6 +2,21 @@
 
 A standalone, browser-based migration helper for pfSense → OPNsense. **Partial migration only.** No backend, analytics, remote assets, or browser storage. Download `index.html` from a trusted copy of this repository and open it in a modern browser. Try the sample data before using real files. For shared access, serve just `index.html` over HTTPS on a static host such as GitHub Pages. Never add backups to the repository or web directory.
 
+[Download the offline ZIP](https://github.com/reamnet/pfsense2opnsense-csv/raw/refs/heads/main/exports/Portshift.zip) · [All 76 comparison entries](exports/COMPARISON.md) · [Excel workbook](exports/Portshift-comparison.xlsx) · [Comparison CSV](exports/Portshift-comparison.csv)
+
+## What transfers
+
+| Reference rows | What they cover | Current result |
+|---|---|---|
+| 1–39 | Seven CSV layouts | The browser tests exercise every listed field and its alternative header spellings. Some fields control whether a record is imported. |
+| 40 | Other CSV columns | The app reports the column and review count. Its values stay out of the output. |
+| 41–66 | The 26 pfSense XML backup menu areas | 24 have partial mappings. Vouchers and historical graphs produce separate downloads. |
+| 67–76 | Additional XML sections | 10 have partial mappings, including gateways, trust material, bridges and relays. |
+
+To see what transfers **from your own backup**, extract the ZIP and open `Portshift/index.html`. Select the source file and, for a merged restore, a fresh OPNsense XML backup. Select **Review conversion**, then **Download field comparison CSV**. The comparison shows how many occurrences of each field were mapped and how many need review. A skipped record can leave several fields for review. Check the skipped-record reasons alongside the counts.
+
+A successful conversion does not certify that the destination has the same behavior. For example, WireGuard is covered by [row 56](exports/COMPARISON.md#xml-section-comparison) under Package Manager. It needs the package data in the source XML and compatible WireGuard models in the destination. Check [WireGuard setup](#wireguard) before enabling it.
+
 ## Migrating a router
 
 Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. The other two produce a voucher reissue plan and RRDtool graph exports. There are also mappings for ten additional XML sections. Read [the coverage table](COVERAGE.md), [CSV comparison](conversion-coverage.csv) and [OPNsense lab results](LAB-VALIDATION.md) before switching routers.
@@ -38,6 +53,10 @@ The converter stages these profiles disabled. Select trust and private keys only
 For OpenVPN, verify the tunnel network, key direction, route pushes and client isolation. For IPsec, check the global service switch, both the connection and child settings, local and remote selectors, and the route to the remote subnet. Both require appropriate firewall policies. The [lab notes](LAB-VALIDATION.md) describe the specific working test configurations.
 
 ## CSV shortcuts
+
+The [seven sample files](examples/) use synthetic data. Download a sample, keep the header and replace the data row. The URL table example uses a placeholder. Keep the feed disabled until you have verified its contents.
+
+Headers are case-insensitive. Spaces, underscores and hyphens within a header are ignored. Use just one alternative per field. For example, `mac` and `hw_address` in the same file are ambiguous. For the `disabled` column, `yes`, `true`, `on` and `1` mean disabled. Blank, `no`, `false`, `off` and `0` mean enabled. Disabled reservations and aliases are skipped. Disabled DNS hosts remain off even if you select publication.
 
 CSV cannot represent a complete router backup. Use a UTF-8 header row and comma, semicolon or tab delimiters. Extra columns appear in the field comparison and are omitted from the converted data. The first example converts to Dnsmasq Hosts CSV without a target backup, or adds entries to a Dnsmasq model with a target. The alias example requires a destination with the firewall alias model.
 
@@ -77,7 +96,9 @@ See the [Dnsmasq model](https://github.com/opnsense/core/blob/master/src/opnsens
 
 ### Regenerating the comparison
 
-Run `python3 -B coverage_export.py exports` with openpyxl installed to write a filterable workbook and comparison CSV. The script reads the public reference CSV and resolves line numbers in the current browser code. It does not use backup files. These optional development dependencies are unnecessary when running the converter.
+Run `python3 -B coverage_export.py exports` with Python 3.10 or later and openpyxl installed to write the Markdown checklist, filterable workbook and comparison CSV. The script reads the public reference CSV and resolves line numbers in the current browser code. It does not use backup files. These optional development dependencies are unnecessary when running the converter.
+
+To rebuild the downloadable ZIP as well, run `python3 -B build_release.py` from the repository root. It regenerates the comparison files, bundles the named public files and runs the browser suite on the extracted copy. The release needs Playwright and a Chromium executable named `chromium` on the path. The optional model checks run if `OPNSENSE_MODELS` points to an absolute directory. Review the examples before publishing. Never replace them with router data.
 
 ### Optional model checks
 

@@ -1,5 +1,7 @@
 # Migration coverage
 
+For the full list matched to the converter, see [all 76 rows](exports/COMPARISON.md), the [workbook](exports/Portshift-comparison.xlsx) or the [comparison CSV](exports/Portshift-comparison.csv). The row numbers follow the order in the [source reference](conversion-coverage.csv). The field counts in this document describe the supported layouts. Each router has its own inventory.
+
 Netgate documents [XML backup options](https://docs.netgate.com/pfsense/en/latest/backup/configuration.html). The [pfSense backup page](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/diag_backup.php) defines **26** selectable areas in build_area_list, excluding All. Each menu entry contains a variable number of settings. A full export can include additional sections, e.g. gateways, certificates, virtual IPs and bridges. Installed packages define their own schemas. There is no fixed number of fields.
 
 The converter targets a current OPNsense XML backup. **24 areas have partial XML mappings. Two have separate exports.** This count describes areas with at least one converter. It gives no percentage of deployment readiness. Additional sections appear below. Source and target versions, existing records and plugin availability determine which entries can transfer. An unmapped field path count includes metadata and ignored fields. A mapped field may be transformed, flattened or deliberately staged disabled.

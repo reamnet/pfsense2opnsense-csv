@@ -16,3 +16,15 @@ __pycache__/
 *.zip
 .env
 .env.*
+
+# Only the following synthetic inputs and public reports are published.
+!/examples/dnsmasq.csv
+!/examples/aliases.csv
+!/examples/kea4.csv
+!/examples/kea6.csv
+!/examples/unbound.csv
+!/examples/gateways.csv
+!/examples/routes.csv
+!/exports/Portshift-comparison.csv
+!/exports/Portshift-comparison.xlsx
+!/exports/Portshift.zip
