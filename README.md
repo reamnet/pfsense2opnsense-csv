@@ -2,20 +2,20 @@
 
 A standalone, browser-based migration helper for pfSense → OPNsense. **Partial migration only.** No backend, analytics, remote assets, or browser storage. Download `index.html` from a trusted copy of this repository and open it in a modern browser. Try the sample data before using real files. For shared access, serve just `index.html` over HTTPS on a static host such as GitHub Pages. Never add backups to the repository or web directory.
 
-[Download the offline ZIP](https://github.com/reamnet/pfsense2opnsense-csv/raw/refs/heads/main/exports/Portshift.zip) · [All 82 comparison entries](exports/COMPARISON.md) · [Excel workbook](exports/Portshift-comparison.xlsx) · [Comparison CSV](exports/Portshift-comparison.csv)
+[Download the offline ZIP](https://github.com/reamnet/pfsense2opnsense-csv/raw/refs/heads/main/exports/Portshift.zip) · [All 107 comparison entries](exports/COMPARISON.md) · [Excel workbook](exports/Portshift-comparison.xlsx) · [Comparison CSV](exports/Portshift-comparison.csv)
 
 ## What transfers
 
 | Reference rows | What they cover | Current result |
 |---|---|---|
-| 1–39 | Seven CSV layouts | The browser tests exercise every listed field and its alternative header spellings. Some fields control whether a record is imported. |
-| 40 | Other CSV columns | The app reports the column and review count. Its values stay out of the output. |
-| 41–66 | The 26 pfSense XML backup menu areas | 24 have partial mappings. Vouchers and historical graphs produce separate downloads. |
-| 67–82 | Additional XML sections | 16 have partial mappings, including gateways, trust material, bridges and relays. |
+| 1–64 | Ten CSV layouts | The browser tests exercise every listed field and its alternative header spellings. Some fields control whether a record is imported. |
+| 65 | Other CSV columns | The app reports the column and review count. Its values stay out of the output. |
+| 66–91 | The 26 pfSense XML backup menu areas | 24 have partial mappings. Vouchers and historical graphs produce separate downloads. |
+| 92–107 | Additional XML sections | 16 have partial mappings, including gateways, trust material, bridges and relays. |
 
 To see what transfers **from your own backup**, extract the ZIP and open `Portshift/index.html`. Select the source file and, for a merged restore, a fresh OPNsense XML backup. Select **Review conversion**, then **Download field comparison CSV**. The comparison shows how many occurrences of each field were mapped and how many need review. A skipped record can leave several fields for review. Check the skipped-record reasons alongside the counts.
 
-A successful conversion does not certify that the destination has the same behavior. For example, WireGuard is covered by [row 56](exports/COMPARISON.md#xml-section-comparison) under Package Manager. It needs the package data in the source XML and compatible WireGuard models in the destination. Check [WireGuard setup](#wireguard) before enabling it.
+A successful conversion does not certify that the destination has the same behavior. For example, WireGuard is covered by [row 81](exports/COMPARISON.md#xml-section-comparison) under Package Manager. It needs the package data in the source XML and compatible WireGuard models in the destination. Check [WireGuard setup](#wireguard) before enabling it.
 
 ## Migrating a router
 

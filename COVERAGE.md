@@ -1,6 +1,6 @@
 # Migration coverage
 
-For the full list matched to the converter, see [all 82 rows](exports/COMPARISON.md), the [workbook](exports/Portshift-comparison.xlsx) or the [comparison CSV](exports/Portshift-comparison.csv). The row numbers follow the order in the [source reference](conversion-coverage.csv). The field counts in this document describe the supported layouts. Each router has its own inventory.
+For the full list matched to the converter, see [all 107 rows](exports/COMPARISON.md), the [workbook](exports/Portshift-comparison.xlsx) or the [comparison CSV](exports/Portshift-comparison.csv). The row numbers follow the order in the [source reference](conversion-coverage.csv). The field counts in this document describe the supported layouts. Each router has its own inventory.
 
 Netgate documents [XML backup options](https://docs.netgate.com/pfsense/en/latest/backup/configuration.html). The [pfSense backup page](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/diag_backup.php) defines **26** selectable areas in build_area_list, excluding All. Each menu entry contains a variable number of settings. A full export can include additional sections, e.g. gateways, certificates, virtual IPs and bridges. Installed packages define their own schemas. There is no fixed number of fields.
 

@@ -633,6 +633,13 @@ with sync_playwright() as pw:
     rows=comparison()
     assert len(rows)==107 and sum(r[3]=='Mapped' for r in rows)==64
     assert len({r[1] for r in rows if r[3]=='Mapped'})==10
+    readme=Path('README.md').read_text(encoding='utf8')
+    assert f'All {len(rows)} comparison entries' in readme and f'all {len(rows)} rows' in guide
+    catchall=next(row[0] for row in rows if row[3]=='Unmapped')
+    assert f'| 1–{catchall-1} |' in readme and f'| {catchall} | Other CSV' in readme
+    assert f'| {catchall+1}–{catchall+26} |' in readme and f'| {catchall+27}–{len(rows)} |' in readme
+    package_row=next(row[0] for row in rows if row[2]=='Package Manager')
+    assert f'[row {package_row}]' in readme
     assert Path('exports/COMPARISON.md').read_text(encoding='utf8')==markdown(rows)
     with open('exports/Portshift-comparison.csv',encoding='utf-8-sig',newline='') as report:
         assert list(csv.reader(report))==[COLUMNS,*[[str(cell) for cell in row] for row in rows]]
