@@ -687,3 +687,41 @@ def check_provider(migrate):
         keep=base.replace('</wan>',f'<{key}>{v}</{key}></wan>')
         assert wan(migrate(WAN_PROVIDER,keep,**opts)).findtext(key)==v
     return result['output']
+
+
+CLIENT_TIMERS = """<pfsense><interfaces><wan><enable/><if>igb0</if><ipaddr>dhcp</ipaddr>
+<adv_dhcp_config_advanced>yes</adv_dhcp_config_advanced><dhcphostname>edge</dhcphostname>
+<adv_dhcp_pt_timeout>60</adv_dhcp_pt_timeout><adv_dhcp_pt_retry>15</adv_dhcp_pt_retry>
+<adv_dhcp_pt_initial_interval>2</adv_dhcp_pt_initial_interval><adv_dhcp_pt_reboot>8</adv_dhcp_pt_reboot>
+<adv_dhcp_pt_backoff_cutoff>6</adv_dhcp_pt_backoff_cutoff><adv_dhcp_pt_select_timeout>0</adv_dhcp_pt_select_timeout>
+<adv_dhcp_request_options>routers,domain-name-servers,subnet-mask</adv_dhcp_request_options>
+<adv_dhcp_required_options>subnet-mask</adv_dhcp_required_options>
+<adv_dhcp_send_options>dhcp-client-identifier "synthetic-id",dhcp-class-identifier 01:02:03:04</adv_dhcp_send_options>
+</wan></interfaces></pfsense>"""
+
+
+def check_client_timers(migrate):
+    opts=dict(network=True,dhcpAdvanced=True)
+    def wan(result):
+        return ET.fromstring(result['output']).find('interfaces/wan')
+    result=migrate(CLIENT_TIMERS,BASE,**opts)
+    assert not result['skipped'],result['skipped']
+    output=wan(result)
+    assert output.findtext('adv_dhcp_config_advanced')=='1'
+    assert output.findtext('adv_dhcp_pt_select_timeout')=='0'
+    assert output.findtext('adv_dhcp_request_options')=='routers, domain-name-servers, subnet-mask'
+    assert output.findtext('adv_dhcp_send_options')=='dhcp-client-identifier "synthetic-id", dhcp-class-identifier 01:02:03:04'
+    assert 'synthetic-id' not in str({k:v for k,v in result.items() if k!='output'})
+    assert 'synthetic-id' not in str(migrate(CLIENT_TIMERS,BASE,network=True))
+    for token,repl in [('>60<','>12.5<'),('>15<','>86401<'),('routers,','bogus,'),
+                       ('synthetic-id','bad;statement'),('01:02:03:04','12; other'),
+                       ('dhcp-class-identifier','dhcp-client-identifier'),
+                       ('</wan>','<adv_dhcp_config_file_override>yes</adv_dhcp_config_file_override></wan>'),
+                       ('</wan>','<adv_dhcp_option_modifiers>custom</adv_dhcp_option_modifiers></wan>'),
+                       ('</wan>','<dhcprejectfrom>192.0.2.1</dhcprejectfrom></wan>')]:
+        bad=migrate(CLIENT_TIMERS.replace(token,repl),BASE,**opts)
+        assert bad['skipped'] and not wan(bad).findall('adv_dhcp_pt_retry'),(token,bad['skipped'])
+    existing=BASE.replace('</wan>','<adv_dhcp_pt_retry>11</adv_dhcp_pt_retry></wan>')
+    keep=wan(migrate(CLIENT_TIMERS,existing,**opts))
+    assert keep.findtext('adv_dhcp_pt_retry')=='11' and keep.find('adv_dhcp_config_advanced') is None
+    return result['output']

@@ -128,6 +128,8 @@ For pfSense provider names ending in `-v6`, the separate IPv6 option sets `web_i
 
 On a matching WAN DHCP setup, opt in to copy a list of IPv4 DHCP servers whose leases the router should reject. Existing destination policies are preserved on conflict. Packet priorities follow [pfSense numeric values](https://github.com/pfsense/pfsense/blob/master/src/etc/inc/globals.inc) for enabled DHCP clients. For example, `vo` becomes 5. The IPv6 choice requires dynamic IPv6 migration. Check the priority on the ISP link after restore.
 
+The advanced DHCPv4 client option copies six timing fields and selected request and require lists. It accepts only a client identifier or class identifier as a restricted quoted string or colon-separated hexadecimal bytes. These values can identify your subscription. Protect the merged XML. The converter skips the advanced group if it encounters unsupported directives, conflicting target settings, file overrides or a source server rejection list that was left out. Check the generated lease request and keep console access available.
+
 The separate **physical WAN MAC override** option copies only an explicitly configured unicast address to an enabled physical WAN with a migrated IPv4 assignment. It cannot recover the NIC’s factory address. Verify the NIC supports overrides and disconnect the old router before connecting the new one. Check other equipment for address conflicts.
 
 ### Dynamic IPv6
