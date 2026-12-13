@@ -39,7 +39,7 @@ Static route,network,Required,Requires XML,staticroutes/route/network,Mapped in 
 Static route,gateway,Required,Requires XML,staticroutes/route/gateway,Mapped in browser tests,Existing matching gateway name
 Static route,descr / description,Optional,Requires XML,staticroutes/route/descr,Mapped in browser tests,Description
 CSV,All other columns,Ignored,,,Unmapped,Column names and counts appear in the field comparison. Other table layouts are rejected.
-pfSense XML,Aliases,XML input only,,aliases,Partial XML mapping,"Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds start disabled. Check refresh intervals. Rebuild authenticated and dynamic tables."
+pfSense XML,Aliases,XML input only,,aliases,Partial XML mapping,"Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds from url, aliasurl or address start disabled. Check refresh intervals. Rebuild authenticated and dynamic tables."
 pfSense XML,Captive Portal,XML input only,,captiveportal,Partial XML mapping,"Disabled zones, interfaces, timeouts, local database authentication, multiple or last-login policies, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. Review external authentication, blocked clients, direction, bandwidth, pages and rules."
 pfSense XML,Captive Portal Vouchers,XML input only,,voucher,Separate export,"Separate JSON plan with zone, roll, issued count and duration. Check remaining tickets and reissue codes. No live sessions or original codes transfer."
 pfSense XML,Dashboard Widgets,XML input only,,widgets,Partial XML mapping,"Optional root dashboard layout if empty. Common widgets only, arranged on a new grid. Check per-user layouts manually."

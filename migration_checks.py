@@ -882,3 +882,20 @@ def check_haproxy(migrate):
         bad=migrate(HAPROXY.replace(old,new),base,haProxy=True)
         assert bad['skipped'] and graph(bad).find('.//*[@uuid]') is None and 'SECRET' not in str(bad)
     return result['output']
+
+
+def check_alias_source(migrate):
+    src="""<pfsense><aliases><alias><name>NetList</name><type>urltable</type><url>https://example.org/list.txt</url>
+    <address/><updatefreq>7</updatefreq></alias><alias><name>Online</name><type>url</type>
+    <aliasurl>https://example.org/live.txt</aliasurl><address>192.0.2.1</address></alias></aliases></pfsense>"""
+    result=migrate(src,BASE)
+    entries=ET.fromstring(result['output']).findall('.//aliases/alias')
+    assert [a.findtext('content') for a in entries]==['https://example.org/list.txt','https://example.org/live.txt']
+    assert entries[0].findtext('updatefreq')=='7' and all(a.findtext('enabled')=='0' for a in entries)
+    assert 'live.txt' not in str({k:v for k,v in result.items() if k!='output'})
+    for old,new in [('<address/>','<address>https://other.example.org</address>'),
+                    ('<url>','<url>https://other.example.org</url><url>'),('list.txt','list.txt?SECRET'),
+                    ('<aliasurl>','<aliasurl>bad</aliasurl><aliasurl>')]:
+        bad=migrate(src.replace(old,new),BASE)
+        assert len(bad['added'])==1 and bad['skipped'] and 'SECRET' not in str(bad)
+    return result['output']

@@ -406,7 +406,7 @@ const domain=s=>s.length<=253 && s.split('.').every(label);
 const logical=s=>/^(wan|lan|opt[1-9]\d*)$/.test(s);
 const numeric=s=>s.split('.').reduce((n,b)=>n*256+Number(b),0);
 const checklist={
-  "aliases": "Aliases · Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds start disabled. Check refresh intervals. Rebuild authenticated and dynamic tables.",
+  "aliases": "Aliases · Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds from url, aliasurl or address start disabled. Check refresh intervals. Rebuild authenticated and dynamic tables.",
   "captiveportal": "Captive Portal · Disabled zones, interfaces, timeouts, local database authentication, multiple or last-login policies, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. Review external authentication, blocked clients, direction, bandwidth, pages and rules.",
   "voucher": "Captive Portal Vouchers · Separate JSON plan with zone, roll, issued count and duration. Check remaining tickets and reissue codes. No live sessions or original codes transfer.",
   "widgets": "Dashboard Widgets · Optional root dashboard layout if empty. Common widgets only, arranged on a new grid. Check per-user layouts manually.",
@@ -3943,11 +3943,15 @@ function migrate(source,target,opts={}){
         check(!names.has(r.name.toLowerCase()),'duplicate alias');
         const data={enabled:'1',name:r.name,type:r.type,description:r.descr,counters:'0'};
         if(['url','urltable'].includes(r.type)){
+          const fields=r.node?[...children(r.node,'url'),...children(r.node,'aliasurl')]:[];
+          check(fields.length<=1&&!fields[0]?.childElementCount,'multiple or nested URL sources need review');
+          const address=fields.length?fields[0].textContent.trim():r.address;
+          check(!fields.length||r.type==='url'||!r.address||address===r.address,'conflicting feed addresses');
           let url;
-          try{url=new URL(r.address)}catch{throw Error('invalid alias URL')}
-          check(url.protocol==='https:'&&!url.username&&!url.password&&!url.search&&!url.hash&&!/\s/.test(r.address),'requires a public HTTPS feed without credentials or query parameters');
+          try{url=new URL(address)}catch{throw Error('invalid alias URL')}
+          check(url.protocol==='https:'&&!url.username&&!url.password&&!url.search&&!url.hash&&!/[\s\\?#]/.test(address)&&/^https:\/\//i.test(address),'requires a public HTTPS feed without credentials or query parameters');
           data.enabled='0';
-          data.content=r.address;
+          data.content=address;
           if(r.type==='urltable'){
             check(/^[1-9]\d{0,3}$/.test(r.updatefreq),'requires a refresh interval in days');
             data.updatefreq=r.updatefreq;
@@ -3977,7 +3981,8 @@ function migrate(source,target,opts={}){
         keys.forEach(remember);
       }
       used.add(r);
-      if(r.node) for(const key of ('name' in r?['name','type','address','descr',...(r.type==='urltable'?['updatefreq']:[])]:['mac','ipaddr','hostname','domain','descr'])){
+      if(r.node) for(const key of ('name' in r?['name','type',...(r.type.startsWith('url')&&(child(r.node,'url')||child(r.node,'aliasurl'))?
+        [child(r.node,'url')?'url':'aliasurl']:['address']),'descr',...(r.type==='urltable'?['updatefreq']:[])]:['mac','ipaddr','hostname','domain','descr'])){
         const field=child(r.node,key);
         if(field) used.add(field);
       }

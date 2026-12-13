@@ -109,6 +109,10 @@ Portshift stages subnet translations with round-robin, random, either of their s
 3. Check CARP membership, VHID, priorities and shared addresses on the service networks. Verify the master and backup roles, state replication and recovery in both directions. Test a real client through the pair before cutover.
 4. Configure XML-RPC synchronization separately after checking which router should control the configuration. Sync credentials and configuration targets stay out of the import.
 
+### Alias feeds
+
+The [pfSense alias editor](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/firewall_aliases_edit.php) stores URL tables under `url` and can store URL imports under `aliasurl`. Portshift uses a single explicit HTTPS source when present and supports the older `address` layout. Downloaded IP snapshots stay out of the URL field. Feeds start disabled. Verify the URL, refresh schedule and downloaded data before relying on a rule.
+
 ### pfBlockerNG DNSBL
 
 Select the DNSBL option with an initialized Unbound backup. Portshift translates each eligible [pfSense Unbound group](https://github.com/pfsense/FreeBSD-ports/blob/devel/net/pfSense-pkg-pfBlockerNG/files/usr/local/www/pfblockerng/pfblockerng_category_edit.php) into a disabled [Unbound blocklist](https://github.com/opnsense/core/blob/26.7/src/opnsense/service/templates/OPNsense/Unbound/core/blocklists.conf). It reads plain domains from custom entries and copies enabled Auto feeds with simple HTTPS paths. The browser never retrieves the feeds. Paths may contain sensitive identifiers and are included in the restore.

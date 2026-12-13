@@ -8,7 +8,7 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 
 | pfSense area | XML key | Scope and remaining work |
 |---|---|---|
-| Aliases | `aliases` | Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds start disabled. Check refresh intervals. Rebuild authenticated and dynamic tables. |
+| Aliases | `aliases` | Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds from url, aliasurl or address start disabled. Check refresh intervals. Rebuild authenticated and dynamic tables. |
 | Captive Portal | `captiveportal` | Disabled zones, interfaces, timeouts, local database authentication, multiple or last-login policies, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. Review external authentication, blocked clients, direction, bandwidth, pages and rules. |
 | Captive Portal Vouchers | `voucher` | Separate JSON plan with zone, roll, issued count and duration. Check remaining tickets and reissue codes. No live sessions or original codes transfer. |
 | Dashboard Widgets | `widgets` | Optional root dashboard layout if empty. Common widgets only, arranged on a new grid. Check per-user layouts manually. |

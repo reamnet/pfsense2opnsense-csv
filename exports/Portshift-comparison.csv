@@ -1,10 +1,10 @@
 ﻿#,Input,Column or section,Status,Implemented,Remaining work or limits,Destination or XML key,index.html lines
-1,DHCP reservation,mac / macaddress / hwaddr / hwaddress,Mapped,Unicast MAC,Required · hw_address,dnsmasq/hosts/hwaddr,"254, 3964"
-2,DHCP reservation,ip / ipaddr / ipaddress,Mapped,IPv4 only,Required · ip_address,dnsmasq/hosts/ip,"254, 3964"
-3,DHCP reservation,hostname / host,Mapped,Single hostname label,Optional · hostname,dnsmasq/hosts/host,"254, 3964"
-4,DHCP reservation,domain,Mapped,Requires a valid hostname,Optional · domain,dnsmasq/hosts/domain,"254, 3964"
-5,DHCP reservation,descr / description,Mapped,Optional description,Optional · description,dnsmasq/hosts/descr,"254, 3964"
-6,DHCP reservation,disabled,Mapped,Disabled reservations are excluded,Optional · Row excluded,Row excluded,"254, 3964"
+1,DHCP reservation,mac / macaddress / hwaddr / hwaddress,Mapped,Unicast MAC,Required · hw_address,dnsmasq/hosts/hwaddr,"254, 3968"
+2,DHCP reservation,ip / ipaddr / ipaddress,Mapped,IPv4 only,Required · ip_address,dnsmasq/hosts/ip,"254, 3968"
+3,DHCP reservation,hostname / host,Mapped,Single hostname label,Optional · hostname,dnsmasq/hosts/host,"254, 3968"
+4,DHCP reservation,domain,Mapped,Requires a valid hostname,Optional · domain,dnsmasq/hosts/domain,"254, 3968"
+5,DHCP reservation,descr / description,Mapped,Optional description,Optional · description,dnsmasq/hosts/descr,"254, 3968"
+6,DHCP reservation,disabled,Mapped,Disabled reservations are excluded,Optional · Row excluded,Row excluded,"254, 3968"
 7,Firewall alias,name,Mapped,Unique alias name,Required · Requires XML,OPNsense/Firewall/Alias/aliases/alias/name,"254, 3917"
 8,Firewall alias,type,Mapped,"host, network, port, mac, url or urltable",Required · Requires XML,OPNsense/Firewall/Alias/aliases/alias/type,"254, 3917"
 9,Firewall alias,address / content,Mapped,Same-type lists flattened or single unauthenticated HTTPS feed,Required · Requires XML,OPNsense/Firewall/Alias/aliases/alias/content,"254, 3917"
@@ -39,7 +39,7 @@
 38,Static route,gateway,Mapped,Existing matching gateway name,Required · Requires XML,staticroutes/route/gateway,"254, 1803"
 39,Static route,descr / description,Mapped,Description,Optional · Requires XML,staticroutes/route/descr,"254, 1803"
 40,CSV,All other columns,Unmapped,Field names and counts only,Column names and counts appear in the field comparison. Other table layouts are rejected.,,"254, 312"
-41,pfSense XML,Aliases,Partial,"Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds start disabled.",Check refresh intervals. Rebuild authenticated and dynamic tables.,aliases,3917
+41,pfSense XML,Aliases,Partial,"Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds from url, aliasurl or address start disabled.",Check refresh intervals. Rebuild authenticated and dynamic tables.,aliases,3917
 42,pfSense XML,Captive Portal,Partial,"Disabled zones, interfaces, timeouts, local database authentication, multiple or last-login policies, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions.","Review external authentication, blocked clients, direction, bandwidth, pages and rules.",captiveportal,2845
 43,pfSense XML,Captive Portal Vouchers,Separate export,"Separate JSON plan with zone, roll, issued count and duration.",Check remaining tickets and reissue codes. No live sessions or original codes transfer.,voucher,3783
 44,pfSense XML,Dashboard Widgets,Partial,"Optional root dashboard layout if empty. Common widgets only, arranged on a new grid.",Check per-user layouts manually.,widgets,1809
