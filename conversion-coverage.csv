@@ -49,7 +49,21 @@ Firewall rule,sourceport / srcport,Optional,Requires XML,OPNsense/Firewall/Filte
 Firewall rule,destinationport / dstport,Optional,Requires XML,OPNsense/Firewall/Filter/rules/rule/destination_port,Mapped in browser tests,TCP or UDP port or range
 Firewall rule,log,Optional,Requires XML,OPNsense/Firewall/Filter/rules/rule/log,Mapped in browser tests,0 or 1. Defaults to 0
 Firewall rule,descr / description,Optional,Requires XML,OPNsense/Firewall/Filter/rules/rule/description,Mapped in browser tests,Rule description
-CSV,All other columns,Review,,,Unmapped,Unknown columns are reported. Populated extras skip firewall rows. Other table layouts are rejected.
+Port forward,interface / iface,Required,Requires XML,nat/rule/interface,Mapped in browser tests,Assigned logical interface
+Port forward,protocol,Required,Requires XML,nat/rule/protocol,Mapped in browser tests,TCP or UDP or TCP/UDP
+Port forward,source,Required,Requires XML,nat/rule/source/network,Mapped in browser tests,Use explicit any for unrestricted sources
+Port forward,destination,Required,Requires XML,nat/rule/destination/network,Mapped in browser tests,Example wanip
+Port forward,destinationport / dstport,Required,Requires XML,nat/rule/destination/port,Mapped in browser tests,External service port or range
+Port forward,target,Required,Requires XML,nat/rule/target,Mapped in browser tests,Internal address or host alias
+Port forward,localport / targetport,Required,Requires XML,nat/rule/local-port,Mapped in browser tests,First translated port
+Port forward,ipprotocol / family,Optional,Requires XML,nat/rule/ipprotocol,Mapped in browser tests,inet or inet6
+Port forward,sourceport / srcport,Optional,Requires XML,nat/rule/source/port,Mapped in browser tests,Source port range
+Port forward,log,Optional,Requires XML,nat/rule/log,Mapped in browser tests,0 or 1. Defaults to 0
+Port forward,descr / description,Optional,Requires XML,nat/rule/descr,Mapped in browser tests,Rule description
+Wake-on-LAN,interface / iface,Required,Requires XML,wol/wolentry/interface,Mapped in browser tests,Assigned interface on the target
+Wake-on-LAN,mac / macaddress / hwaddr / hwaddress,Required,Requires XML,wol/wolentry/mac,Mapped in browser tests,Unicast colon-separated address
+Wake-on-LAN,descr / description,Optional,Requires XML,wol/wolentry/descr,Mapped in browser tests,Saved host description
+CSV,All other columns,Review,,,Unmapped,Unknown columns are reported. Populated extras skip firewall or NAT and Wake-on-LAN rows. Other table layouts are rejected.
 pfSense XML,Aliases,XML input only,,aliases,Partial XML mapping,"Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds from url, aliasurl or address start disabled. Check refresh intervals. Rebuild authenticated and dynamic tables."
 pfSense XML,Captive Portal,XML input only,,captiveportal,Partial XML mapping,"Disabled zones, interfaces, timeouts, local database authentication, multiple or last-login policies, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. Review external authentication, blocked clients, direction, bandwidth, pages and rules."
 pfSense XML,Captive Portal Vouchers,XML input only,,voucher,Separate export,"Separate JSON plan with zone, roll, issued count and duration. Check remaining tickets and reissue codes. No live sessions or original codes transfer."

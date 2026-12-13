@@ -58,11 +58,11 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 
 Use **Download field comparison CSV** after a review. It counts occurrences of each XML leaf path and attribute or CSV column. A field can be mapped for some records and require review for others. The table counts a field when its converter uses it, including transformations such as new IDs and disabled staging. Metadata, unchecked options, skipped records and separate exports can all contribute to review counts. Field names may contain site-specific identifiers. Keep reports private.
 
-The [static comparison](conversion-coverage.csv) lists all eight supported CSV layouts and the 26 menu areas plus 16 additional XML sections. A CSV export only contains the columns included by its exporter. Full migration requires full XML from each router.
+The [static comparison](conversion-coverage.csv) lists all ten supported CSV layouts and the 26 menu areas plus 16 additional XML sections. A CSV export only contains the columns included by its exporter. Full migration requires full XML from each router.
 
 ### CSV coverage
 
-The CSV table describes accepted headers for eight layouts. The two DHCPv4 layouts use the same address fields. Kea also requires an interface. The other layouts cover aliases, DHCPv6 reservations, DNS hosts, gateways, routes and disabled firewall rules. Only Dnsmasq IPv4 reservations have standalone CSV output. These are table formats accepted by Portshift. An individual pfSense installation may export different columns.
+The CSV table describes accepted headers for ten layouts. The two DHCPv4 layouts use the same address fields. Kea also requires an interface. The other layouts cover aliases, DHCPv6 reservations, DNS hosts, gateways, routes, disabled firewall rules and port forwards, and Wake-on-LAN. Only Dnsmasq IPv4 reservations have standalone CSV output. These are table formats accepted by Portshift. An individual pfSense installation may export different columns.
 
 ## Format references and validation scope
 

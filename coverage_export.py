@@ -15,6 +15,7 @@ EXAMPLES = {
     'DHCP reservation': 'dnsmasq.csv', 'Firewall alias': 'aliases.csv',
     'Kea IPv4': 'kea4.csv', 'Kea IPv6': 'kea6.csv', 'Unbound host': 'unbound.csv',
     'Gateway': 'gateways.csv', 'Static route': 'routes.csv', 'Firewall rule': 'firewall.csv',
+    'Port forward': 'forwards.csv', 'Wake-on-LAN': 'wol.csv',
 }
 # Resolve entry points on every build so the comparison follows edits in the HTML.
 ENTRY = {
@@ -32,6 +33,7 @@ ENTRY = {
     'Firewall alias': 'function resolveMembers(', 'Kea IPv4': "record('dhcpd > * > staticmap'",
     'Kea IPv6': "record('dhcpdv6 > * > staticmap'", 'Unbound host': "record(service+' > hosts'",
     'Gateway': "record('gateways > gateway_item'", 'Static route': "record('staticroutes > route'",
+    'Port forward': "layout('nat','rule'", 'Wake-on-LAN': "layout('wol','wolentry'",
     'Firewall rule': "layout('filter','rule'", 'CSV': 'const columns=names.map'
 }
 
@@ -88,6 +90,8 @@ def markdown(rows):
         'and [OPNsense 26.7 lab results](../LAB-VALIDATION.md).',
     ]
     notes = {
+        'Port forward': 'Requires a NAT section. Rules stay disabled with no automatic pass. Verify source scope and port ranges.',
+        'Wake-on-LAN': 'Install and initialize os-wol first. Include interface and MAC with no IP or hostname column.',
         'Firewall rule': 'Use explicit endpoints and protocol. Rules start disabled. A populated unknown column skips the row.',
         'DHCP reservation': 'Use the default Dnsmasq destination. Without a target backup the app produces a Hosts CSV.',
         'Firewall alias': 'The sample URL is a placeholder. Replace it with a verified HTTPS feed before use. URL aliases start disabled.',

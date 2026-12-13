@@ -9,7 +9,7 @@ from extended_checks import BASE
 
 
 def check_reference(migrate):
-    target = BASE.replace('<nat/>', '<dnsmasq version="1.0.9"/><staticroutes version="1.0.1"/>').replace(
+    target = BASE.replace('<nat/>', '<nat/><wol version="1.0.0"/><dnsmasq version="1.0.9"/><staticroutes version="1.0.1"/>').replace(
         '<OPNsense>', '<OPNsense><Gateways version="1.0.0"/>').replace(
         '<unboundplus version="1.0.15"/>',
         '<unboundplus version="1.0.15"><general><enabled>1</enabled></general></unboundplus>')
@@ -55,6 +55,16 @@ def check_reference(migrate):
                 assert not repeat['skipped'] and not repeat['manual'], (name,alt)
                 assert ET.fromstring(repeat['output']).findtext(path)==expected, (name,alt)
                 checks += 1
+        if name=='Port forward':
+            assert root.findtext('nat/rule/disabled')=='1' and root.find('nat/rule/pass') is None
+            for old,new in [('8443','65536'),(',443,',',,'),('tcp','gre'),('wanip','unknown'),('inet,','inet6,')]:
+                bad=migrate(source.replace(old,new),target,**opts)
+                assert bad['skipped'] and not bad['added'],old
+            assert not migrate(source,result['output'],**opts)['added']
+        if name=='Wake-on-LAN':
+            assert not migrate(source.replace('02:','01:'),target,**opts)['added']
+            assert not migrate(source,result['output'],**opts)['added']
+            assert not migrate(source,BASE,**opts)['added']
         if name=='Firewall rule':
             assert root.findtext('.//rules/rule/enabled')=='0'
             for token,replacement in [('TCP,',','),('192.0.2.21',''),('192.0.2.21','unknown_alias'),('8443','65536'),
