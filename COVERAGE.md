@@ -1,6 +1,6 @@
 # Migration coverage
 
-For the full list matched to the converter, see [all 79 rows](exports/COMPARISON.md), the [workbook](exports/Portshift-comparison.xlsx) or the [comparison CSV](exports/Portshift-comparison.csv). The row numbers follow the order in the [source reference](conversion-coverage.csv). The field counts in this document describe the supported layouts. Each router has its own inventory.
+For the full list matched to the converter, see [all 81 rows](exports/COMPARISON.md), the [workbook](exports/Portshift-comparison.xlsx) or the [comparison CSV](exports/Portshift-comparison.csv). The row numbers follow the order in the [source reference](conversion-coverage.csv). The field counts in this document describe the supported layouts. Each router has its own inventory.
 
 Netgate documents [XML backup options](https://docs.netgate.com/pfsense/en/latest/backup/configuration.html). The [pfSense backup page](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/diag_backup.php) defines **26** selectable areas in build_area_list, excluding All. Each menu entry contains a variable number of settings. A full export can include additional sections, e.g. gateways, certificates, virtual IPs and bridges. Installed packages define their own schemas. There is no fixed number of fields.
 
@@ -17,7 +17,7 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 | DHCP Server | `dhcpd` | IPv4 reservations, pools, leases, DNS, gateway, NTP and boot settings. Dnsmasq can replace one plain pool. Kea supports client IDs, host and subnet options, optional numbered options and splitting ranges around fixed addresses. Optional static ARP pins individual MAC reservations. Review restricted pools, existing client ID policy and bindings. |
 | DHCPv6 Server | `dhcpdv6` | Kea DUID reservations, matching /64 suffixes, address and delegated pools, optional fixed-address exclusions, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources. |
 | Dynamic DNS | `dyndnses` | Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. Check provider authentication, API tokens and address detection. |
-| Firewall Rules | `filter` | Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, firewall self, named ICMP and ICMPv6 types, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, verified gateway references, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options. |
+| Firewall Rules | `filter` | Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, firewall self, named ICMP and ICMPv6 types, IP-in-IP, IPv6 encapsulation, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, verified gateway references, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options. |
 | Interfaces | `interfaces` | Optional static IPv4 and IPv6, gateway links, WAN private and bogon blocks, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status. |
 | IPsec | `ipsec` | Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP. |
 | Limiters | `dnshaper` | Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency. |
@@ -49,13 +49,15 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 - **ppps** · Optional single-port WAN PPPoE, with or without one dedicated 802.1Q tag, provider, credentials and selected link settings on a clean DHCP WAN. May dial on restore. Verify ISP settings and physical assignment. Rebuild multilink, shared trunks, reset schedules and advanced PPP settings.
 - **crl** · Optional base64 PEM revocation list snapshot per issuer with OpenVPN references. Verify signature, issuer, expiry and update process. Rebuild internal issuance and revocation management.
 - **hasync** · Optional unicast firewall state synchronization over a dedicated static IPv4 OPT link. Activates on restore. Verify physical isolation, peer trust, version, firewall rules and failover. Rebuild configuration synchronization separately.
+- **gres** · Optional numbered GRE tunnels with a mapped parent, literal outer peer, one IPv4 or IPv6 inner pair and a new OPT assignment. Review dual-stack GRE, custom flags, gateway selection and routing.
+- **gifs** · Optional numbered GIF tunnels with IPv4 or IPv6 endpoints, ECN flag and a new OPT assignment. Review asymmetric filtering, address overrides and routes.
 - **ifgroups** · Interface groups with assigned members and references from disabled firewall rules. Optional rules for active WireGuard, OpenVPN and IPsec groups. Verify group ordering, tunnel membership and firewall policy.
 
 ## Checking one backup
 
 Use **Download field comparison CSV** after a review. It counts occurrences of each XML leaf path and attribute or CSV column. A field can be mapped for some records and require review for others. The table counts a field when its converter uses it, including transformations such as new IDs and disabled staging. Metadata, unchecked options, skipped records and separate exports can all contribute to review counts. Field names may contain site-specific identifiers. Keep reports private.
 
-The [static comparison](conversion-coverage.csv) lists all seven supported CSV layouts and the 26 menu areas plus 13 additional XML sections. A CSV export only contains the columns included by its exporter. Full migration requires full XML from each router.
+The [static comparison](conversion-coverage.csv) lists all seven supported CSV layouts and the 26 menu areas plus 15 additional XML sections. A CSV export only contains the columns included by its exporter. Full migration requires full XML from each router.
 
 ### CSV coverage
 

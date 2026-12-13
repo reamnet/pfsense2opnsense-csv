@@ -462,3 +462,42 @@ def check_neighbor(migrate):
     bad=migrate(NEIGHBOR,occupied,**opts)
     assert bad['skipped'] and len(ET.fromstring(bad['output']).findall('.//neighbor'))==1
     return result['output']
+
+TUNNELS = """<pfsense><interfaces><wan><if>igb0</if><enable/><ipaddr>192.0.2.10</ipaddr><subnet>24</subnet></wan>
+<opt2><if>gre0</if><enable/><descr>LabGRE</descr></opt2>
+<opt3><if>gif0</if><enable/><descr>LabGIF</descr></opt3></interfaces>
+<gres><gre><if>wan</if><greif>gre0</greif><remote-addr>192.0.2.11</remote-addr>
+<tunnel-local-addr>10.80.0.1</tunnel-local-addr><tunnel-remote-addr>10.80.0.2</tunnel-remote-addr>
+<tunnel-remote-net>30</tunnel-remote-net><descr>GRE site</descr></gre></gres>
+<gifs><gif><if>wan</if><gifif>gif0</gifif><remote-addr>192.0.2.12</remote-addr>
+<tunnel-local-addr>2001:db8:80::1</tunnel-local-addr><tunnel-remote-addr>2001:db8:80::2</tunnel-remote-addr>
+<tunnel-remote-net>64</tunnel-remote-net><link1/><descr>GIF site</descr></gif></gifs>
+<filter><rule><interface>wan</interface><type>pass</type><protocol>ipv6</protocol>
+<source><address>192.0.2.12</address></source><destination><network>wanip</network></destination></rule>
+<rule><interface>wan</interface><type>pass</type><protocol>ipencap</protocol>
+<source><address>192.0.2.13</address></source><destination><network>wanip</network></destination></rule>
+</filter></pfsense>"""
+
+
+def check_tunnels(migrate):
+    base=BASE.replace('<wan>','<wan><enable>1</enable>').replace('<nat/>','<gres version="1.0.0"/><gifs version="1.0.0"/>')
+    opts=dict(network=True,ipTunnels=True)
+    result=migrate(TUNNELS,base,**opts)
+    assert not result['skipped'],result['skipped']
+    root=ET.fromstring(result['output'])
+    assert root.findtext('interfaces/opt2/if')=='gre0' and root.findtext('interfaces/opt3/if')=='gif0'
+    assert root.findtext('gres/gre/tunnel-local-addr')=='10.80.0.1'
+    assert root.findtext('gifs/gif/link1')=='1' and root.findtext('gifs/gif/tunnel-remote-net')=='64'
+    assert [r.findtext('protocol') for r in root.findall('.//rules/rule')]==['IPV6','IPENCAP']
+    assert all(r.findtext('enabled')=='0' for r in root.findall('.//rules/rule'))
+    no=migrate(TUNNELS,base,network=True)
+    assert ET.fromstring(no['output']).find('gres/gre') is None
+    repeat=migrate(TUNNELS,result['output'],**opts)
+    assert repeat['skipped'] and len(ET.fromstring(repeat['output']).findall('gifs/gif'))==1
+    for token,repl in [('10.80.0.2','10.80.0.1'),('192.0.2.11','not-a-host'),('>30<','>33<'),
+                       ('</gre>','<link1/></gre>'),('</gre>','<tunnel-local-addr6>2001:db8::1</tunnel-local-addr6></gre>')]:
+        bad=migrate(TUNNELS.replace(token,repl),base,**opts)
+        assert bad['skipped'] and ET.fromstring(bad['output']).find('interfaces/opt2') is None
+    occupied=base.replace('</interfaces>','<opt3><if>em4</if></opt3></interfaces>')
+    assert ET.fromstring(migrate(TUNNELS,occupied,**opts)['output']).find('gifs/gif') is None
+    return result['output']

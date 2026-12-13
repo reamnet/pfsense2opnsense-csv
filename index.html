@@ -116,6 +116,7 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="upstream"> Mark the source default IPv4 or IPv6 gateway as an upstream candidate (check priorities)</label>
 <label><input type="checkbox" id="enableGateways"> Enable eligible directly connected static gateways on restore for failover groups (requires network changes, can change routing)</label>
 <label><input type="checkbox" id="linkSettings"> Apply interface descriptions, MTU and MSS on matched ports</label>
+<label><input type="checkbox" id="ipTunnels"> Create GRE and GIF devices and missing OPT assignments (requires network changes, unencrypted, may activate on restore)</label>
 <label><input type="checkbox" id="bridging"> Create bridges between assigned OPT interfaces (can join separate networks)</label>
 <label>Optional port map for unused LAGG members and VLAN trunks<br><input id="physical" type="text" autocomplete="off" placeholder="igb2=igc2, igb3=igc3"></label>
 <p>Use source=destination pairs for verified spare ports. The app cannot detect hardware or network loops.</p>
@@ -380,7 +381,7 @@ const checklist={
   "dhcpd": "DHCP Server · IPv4 reservations, pools, leases, DNS, gateway, NTP and boot settings. Dnsmasq can replace one plain pool. Kea supports client IDs, host and subnet options, optional numbered options and splitting ranges around fixed addresses. Optional static ARP pins individual MAC reservations. Review restricted pools, existing client ID policy and bindings.",
   "dhcpdv6": "DHCPv6 Server · Kea DUID reservations, matching /64 suffixes, address and delegated pools, optional fixed-address exclusions, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources.",
   "dyndnses": "Dynamic DNS · Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. Check provider authentication, API tokens and address detection.",
-  "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, firewall self, named ICMP and ICMPv6 types, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, verified gateway references, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
+  "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, firewall self, named ICMP and ICMPv6 types, IP-in-IP, IPv6 encapsulation, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, verified gateway references, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
   "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN private and bogon blocks, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
   "ipsec": "IPsec · Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP.",
   "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
@@ -409,7 +410,9 @@ const checklist={
   "dhcrelay6": "Disabled IPv6 relays with multiple interfaces, server lists and relay agent option. Check competing servers, interface scope and CARP dependencies.",
   "ppps": "Optional single-port WAN PPPoE, with or without one dedicated 802.1Q tag, provider, credentials and selected link settings on a clean DHCP WAN. May dial on restore. Verify ISP settings and physical assignment. Rebuild multilink, shared trunks, reset schedules and advanced PPP settings.",
   "crl": "Optional base64 PEM revocation list snapshot per issuer with OpenVPN references. Verify signature, issuer, expiry and update process. Rebuild internal issuance and revocation management.",
-  "hasync": "Optional unicast firewall state synchronization over a dedicated static IPv4 OPT link. Activates on restore. Verify physical isolation, peer trust, version, firewall rules and failover. Rebuild configuration synchronization separately."
+  "hasync": "Optional unicast firewall state synchronization over a dedicated static IPv4 OPT link. Activates on restore. Verify physical isolation, peer trust, version, firewall rules and failover. Rebuild configuration synchronization separately.",
+  "gres": "Optional numbered GRE tunnels with a mapped parent, literal outer peer, one IPv4 or IPv6 inner pair and a new OPT assignment. Review dual-stack GRE, custom flags, gateway selection and routing.",
+  "gifs": "Optional numbered GIF tunnels with IPv4 or IPv6 endpoints, ECN flag and a new OPT assignment. Review asymmetric filtering, address overrides and routes."
 };
 for(const [key,description] of Object.entries(checklist)){
   show('p',key+' · '+description,$('#coverage'));
@@ -461,7 +464,7 @@ function showMapping(audit){
 }
 function expand(src,root,opts,added,skipped,used,keyChecks){
   const interfaces=child(root,'interfaces'), op=child(root,'OPNsense');
-  const wgInterfaces=new Set(),mappedVlans=new Map();
+  const wgInterfaces=new Set(),mappedVlans=new Map(),tunnelAssignments=new Set();
   const sourceVlans=children(child(src,'vlans'),'vlan');
   const vlanName=v=>get(v,'vlanif')||get(v,'if')+'.'+get(v,'tag');
   const vlanNames=new Set(sourceVlans.map(vlanName));
@@ -469,6 +472,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     if(!logical(id)) return false;
     const source=child(child(src,'interfaces'),id),nic=get(source,'if');
     if(wgAssigned(source)&&!wgInterfaces.has(id)) return false;
+    if(/^(gre|gif)\d+$/.test(nic)&&!tunnelAssignments.has(id)) return false;
     if(vlanNames.has(nic)&&(!mappedVlans.has(nic)||mappedVlans.get(nic)!==get(child(interfaces,id),'if'))) return false;
     if(/^(lagg|bridge|ovpn|pppoe|gre|gif)\d/.test(nic)&&nic!==get(child(interfaces,id),'if')) return false;
     return get(child(interfaces,id),'if');
@@ -483,7 +487,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       if(title.startsWith('Kea ')&&!n.childElementCount&&!n.textContent.trim()&&n.nodeName!=='staticmap') return;
       if(title==='IPv6 interface'&&dynamic6.includes(n.parentElement)) return;
       if(title==='Link settings'&&(wgAssigned(n)||!['mtu','mss','descr'].some(k=>get(n,k)))) return;
-      if(title==='Interface'&&(wgAssigned(n)||needsPPP&&n===pppWan)||title==='IPv6 interface'&&wgAssigned(n.parentElement)) return;
+      if(title==='Interface'&&(wgAssigned(n)||tunnelAssignments.has(n.nodeName)||needsPPP&&n===pppWan)||title==='IPv6 interface'&&wgAssigned(n.parentElement)) return;
       const id=title+' #'+(i+1);
       try{
         check(root,'requires a destination XML backup');
@@ -813,6 +817,52 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     mark(n,'if','descr','enable');
     added.push('VLAN assignment · '+id+' → '+nic);
   }
+  for(const kind of ['gre','gif']) record(kind+'s > '+kind,kind.toUpperCase()+' tunnel',n=>{
+    opt();
+    requireOpt('ipTunnels','GRE and GIF devices');
+    const target=model(root,kind+'s'),key=kind+'if',name=get(n,key),parent=get(n,'if'),remote=get(n,'remote-addr');
+    check(target&&new RegExp('^'+kind+'(0|[1-9][0-9]{0,3})$').test(name)&&!occupied.has(name)&&
+      children(n.parentElement,kind).filter(t=>get(t,key)===name).length===1,
+      'requires a unique, unused tunnel number and the corresponding target model');
+    check(device(parent)&&flag(child(interfaces,parent),'enable')==='1'&&!get(n,'ipaddr')&&
+      !/^(gre|gif|wg|ovpn|bridge)/.test(device(parent))&&isIP(remote),
+      'requires an enabled physical or VLAN parent and a literal remote address');
+    const validEndpoint=ip=>ipv4(ip)?!/^(0|127)\./.test(ip)&&+ip.split('.')[0]<224:
+      ip6(ip)!==null&&ip6(ip)>1n&&(ip6(ip)>>120n)!==255n&&(ip6(ip)>>118n)!==1018n;
+    check(validEndpoint(remote)&&flag(n,'link2')!=='1'&&(kind==='gif'||flag(n,'link1')!=='1'),
+      'review outer endpoint, GRE flags and asymmetric GIF filtering');
+    const has6=kind==='gre'&&!!(get(n,'tunnel-local-addr6')||get(n,'tunnel-remote-addr6'));
+    const suffix=has6?'6':'',keys=['tunnel-local-addr','tunnel-remote-addr','tunnel-remote-net'];
+    const [local,peer,bits]=keys.map(k=>get(n,k+suffix)),width=ipv4(local)?32:128;
+    check(!has6||!get(n,keys[0])&&!get(n,keys[1])&&width===128,'dual-stack GRE needs separate tunnel planning');
+    check(validEndpoint(local)&&validEndpoint(peer)&&ipv4(peer)===ipv4(local)&&positive(bits,width)&&
+      networkAddress(local,width)!==networkAddress(peer,width),'check inner addresses and prefix length');
+    check(!Array.from(interfaces.children).some(link=>[get(link,'ipaddr'),get(link,'ipaddrv6')].some(addr=>
+      [remote,local,peer].some(value=>isIP(addr)&&ipv4(addr)===ipv4(value)&&
+        (ipv4(value)?addr===value:ip6(addr)===ip6(value))))),'tunnel endpoint conflicts with an assigned address');
+    check(remote!==local&&remote!==peer&&!children(target,kind).some(t=>get(t,key)===name||
+      get(t,'if')===parent&&get(t,'remote-addr')===remote||get(t,keys[0])===local||get(t,keys[1])===peer),
+      'tunnel endpoints or device already in use');
+    const matches=assignments.filter(link=>get(link,'if')===name),link=matches[0],id=link?.nodeName;
+    check(!link||matches.length===1&&/^opt[1-9]\d*$/.test(id)&&!child(interfaces,id)&&
+      ['ipaddr','ipaddrv6','gateway','gatewayv6'].every(k=>['','none'].includes(get(link,k))),
+      'tunnel assignment must use a vacant OPT role without separate addressing or a gateway');
+    const fields={if:parent,[key]:name,'remote-addr':remote,descr:get(n,'descr'),
+      'tunnel-local-addr':local,'tunnel-remote-addr':peer,'tunnel-remote-net':bits};
+    if(kind==='gif') fields.link1=flag(n,'link1');
+    insert(target,kind,fields,[key]);
+    occupied.add(name);
+    if(link){
+      const dest=append(interfaces,id);
+      append(dest,'if').textContent=name;
+      append(dest,'descr').textContent=get(link,'descr')||name;
+      if(flag(link,'enable')==='1') append(dest,'enable').textContent='1';
+      tunnelAssignments.add(id);
+      mark(link,'if','descr','enable');
+    }
+    return [name+' on '+parent+(id?' as '+id:'')+' · verify unencrypted peer and routes',
+      'if '+key+' remote-addr descr '+keys.map(k=>k+suffix).join(' ')+(kind==='gif'?' link1':'')];
+  });
   // The WAN changes only after the entire single-port profile has passed validation.
   if(needsPPP) record('interfaces > wan','PPPoE WAN',n=>{
     opt();
@@ -3017,7 +3067,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       const floating=flag(n,'floating')==='1';
       check((device(id)||!nat&&(groupInterfaces.has(id)||floating&&id.split(',').every(v=>device(v)||groupInterfaces.has(v))))&&(nat?['inet','inet6'].includes(ipprotocol)&&direction==='in':['inet','inet6','inet46'].includes(ipprotocol)&&['in','out','any'].includes(direction)),'check interface, address family and direction');
       check((['tcp','udp','icmp','ipv6-icmp','TCP/UDP','any','esp','gre'].includes(protocol)||
-        !nat&&['ah','igmp','pim','ospf','carp','pfsync','sctp'].includes(protocol)&&
+        !nat&&['ah','igmp','pim','ospf','carp','pfsync','sctp','ipencap','ipv6'].includes(protocol)&&
         (!['igmp','pfsync'].includes(protocol)||ipprotocol==='inet'))&&(!source.port&&!dest.port||['tcp','udp','TCP/UDP'].includes(protocol)),'unsupported protocol or port combination');
       // OPNsense uses IPFW classifiers, not pass rules, to select traffic for dummynet.
       if(!nat&&action==='match'){

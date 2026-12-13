@@ -101,3 +101,9 @@ The translation fixture passed all 33 native model checks in memory on OPNsense 
 The DNS settings fixture passed all 33 checks after restore on a separate OPNsense 26.7 guest. The neighbor fixture passed 34 in-memory checks, including Interfaces Neighbor. Browser checks include changed ports, WAN and wildcard listener rejection, cache sizing, duplicate neighbors, router addresses, broadcast and off-link IPs.
 
 A separate in-memory run checked 21 synthetic merges with the same 33 native models. Eighteen passed all checks. Two combined home network fixtures triggered generated network alias name errors. The routing and interface group fixture triggered missing group members and a reference to a group that was unavailable to the live interface list. The in-memory check does not register new interfaces with the running operating system. Review these combinations after a full restore before relying on them.
+
+After boot, the resolver guest answered the two expected test records through Unbound on port 53 and Dnsmasq on port 53053 over loopback. Unbound generated the selected 10m message and 20m RRset caches. Dnsmasq emitted strict ordering, single-label filtering, private reverse filtering and interface binding directives.
+
+## GRE and GIF devices
+
+The tunnel fixture passed all 36 in-memory checks on OPNsense 26.7, including the GRE, GIF and Neighbor models. The fixture included new OPT assignments, IPv4 over GRE, IPv6 over GIF and disabled rules for protocol numbers 4 and 41. Browser tests reject occupied assignments, duplicate devices, invalid addresses, mixed inner families and unsupported flags.
