@@ -139,6 +139,7 @@ summary{cursor:pointer;font-weight:600}
 </fieldset><fieldset><legend>WireGuard</legend>
 <label><input type="checkbox" id="assignWG"> Create missing WireGuard OPT assignments (never replace an assigned port)</label>
 <label><input type="checkbox" id="wgGateway"> Bind a single verified WireGuard next hop to a new OPT assignment (automatic routes must be off)</label>
+<label><input type="checkbox" id="wgRemote"> Allow an explicitly nonlocal WireGuard next hop for a /32 or /128 tunnel (adds a host route)</label>
 <label><input type="checkbox" id="wgRoutes"> Add automatic routes for WireGuard peers when started</label>
 <label><input type="checkbox" id="wgFull"> Stage a disabled full tunnel with automatic routes (one peer, fixed endpoint and verified WAN path, no activation)</label>
 <label><input type="checkbox" id="activateWG"> Start enabled WireGuard tunnels and peers on restore and turn on the service</label>
@@ -412,7 +413,7 @@ const checklist={
   "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
   "nat": "NAT · Disabled IPv4 and IPv6 forwards, ranges, GRE, ESP and ICMP, no-redirect exclusions, embedded pass and matching linked pass rules. Outbound NAT supports subnet pools with round-robin, random, sticky, bitmask or source-hash selection, round-robin host aliases, tags, inferred IPv6 and explicit dual-stack rules. Optional hybrid mode on a clean target. Subnet 1:1 and IPv6 prefix translation. Review order, automatic rules, overlapping aliases, reflection, pool behavior and endpoint-independent translation.",
   "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Local Database servers, certificate depth, selected username checks, dynamic peer flags and ToS. Optional TLS keys and passwords. Rebuild external authentication and review local users, default overrides, custom directives, key directions and shared-key designs.",
-  "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, disabled full tunnels with a verified WAN path, automatic routes or a single policy next hop and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
+  "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, disabled full tunnels with a verified WAN path, automatic routes or one on-link or explicitly nonlocal policy next hop and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
   "cron": "Scheduled Tasks · Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded.",
   "syslog": "Syslog · Disabled UDP destinations with IPv4 or IPv6 literals, names, ports, RFC 3164 or RFC 5424 and application filters for supported categories. Review logging scope, service names, authentication and system categories, binding, facilities and severity levels.",
@@ -1064,6 +1065,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       (get(candidates[0],'ipprotocol')||'inet')===(ipv4(ip)?'inet':'inet6')&&
       (!source.length||['interface','gateway'].every(k=>get(source[0],k)===get(candidates[0],k)));
   }
+  const boundHops=[];
   if(opts.wgGateway){
     for(const key of ['gateway','gatewayv6']) record('interfaces > * > '+key,'WireGuard next hop',n=>{
       const assignment=n.parentElement,id=assignment.nodeName,tunnel=get(assignment,'if');
@@ -1081,13 +1083,29 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       };
       const own=get(server,'tunneladdress').split(',');
       const matches=wgPeers.filter(peer=>get(peer,'tun')===tunnel&&wgActive(peer));
-      check(own.some(contains)&&own.every(entry=>{
+      const remote=!own.some(contains);
+      if(remote){
+        requireOpt('wgRemote','nonlocal WireGuard next hops');
+        const local=own.filter(entry=>ipv4(entry.split('/')[0])===v4);
+        check(get(gateway,'fargw')==='1'&&local.length===1&&local[0].endsWith(v4?'/32':'/128')&&
+          matches.length===1&&isIP(get(matches[0],'endpoint'))&&get(gateway,'defaultgw')!=='1',
+          'an off-link hop requires a host prefix, an explicit nonlocal gateway and one peer with a fixed endpoint');
+      }
+      check(v4?numeric(ip)<0xe0000000&&!/^(0|127)\./.test(ip):ip6(ip)>1n&&(ip6(ip)>>120n)!==255n&&(ip6(ip)>>118n)!==1018n,
+        'invalid gateway address');
+      if(v4&&!remote){
+        const bits=own.find(contains).split('/')[1];
+        const offset=numeric(ip)-numeric(networkAddress(ip,bits));
+        check(+bits>=31||offset!==0&&offset!==2**(32-bits)-1,'network or broadcast address is not a gateway');
+      }
+      check(own.every(entry=>{
         const addr=entry.split('/')[0];
         return ipv4(addr)!==v4||(v4?addr!==ip:ip6(addr)!==ip6(ip));
       })&&
         matches.every(peer=>wgImported.has(peer))&&matches.filter(peer=>
           get(wgImported.get(peer),'tunneladdress').split(',').some(contains)).length===1,
-        'next hop must be on the tunnel subnet, distinct from the local address and covered by one enabled peer');
+        'next hop must differ from the local address and be covered by one enabled peer');
+      boundHops.push({ip,v4});
       ensure(server,'gateway').textContent=ip;
       used.add(n);
       return [id+' · '+name+' bound to tunnel, gateway disabled, verify return route',''];
@@ -3372,6 +3390,20 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       used.add(child(n,'destination'));
       return [summary+' · disabled'+(groupRule?' · applies to the entire VPN group, check tunnel membership':''),allowed];
     });
+  }
+  // The WireGuard service adds a host route for each bound next hop on startup.
+  for(const {ip,v4} of boundHops){
+    const same=addr=>v4?addr===ip:ip6(addr)===ip6(ip);
+    const overlaps=(addr,bits)=>addr&&isIP(addr)&&ipv4(addr)===v4&&
+      (same(addr)||positive(bits,v4?32:128)&&networkAddress(ip,bits)===networkAddress(addr,bits));
+    const conflict=[...interfaces.children].some(i=>overlaps(get(i,v4?'ipaddr':'ipaddrv6'),get(i,v4?'subnet':'subnetv6')))||
+      children(child(root,'virtualip'),'vip').some(v=>same(get(v,'subnet')))||
+      children(child(clientModel,'clients'),'client').some(c=>same(get(c,'serveraddress')))||
+      children(child(root,'staticroutes'),'route').some(r=>{
+        const [addr,bits]=get(r,'network').split('/');
+        return same(addr)&&+bits===(v4?32:128);
+      });
+    check(!conflict,'WireGuard next-hop route conflicts with a connected network, endpoint, virtual IP or static host route. Review without gateway binding.');
   }
   // Inspect the final WAN and route table, including later network changes.
   if(stagedFull){

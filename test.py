@@ -398,6 +398,20 @@ with sync_playwright() as pw:
     for incompatible in [hop_src.replace('10.66.0.2</gateway>',ip+'</gateway>') for ip in ['10.66.0.1','10.66.0.3','10.0.0.5']]:
         bad=migrate(incompatible,wg_target,**hop_opts)
         assert ET.fromstring(bad['output']).find('.//servers/server/gateway') is None
+    point=hop_src.replace('>24</subnet>', '>32</subnet>').replace('vpn.example.org','192.0.2.55').replace(
+        '<name>PeerNext</name>', '<nonlocalgateway/><name>PeerNext</name>')
+    offlink=migrate(point,wg_target,wgRemote=True,**hop_opts)
+    assert ET.fromstring(offlink['output']).findtext('.//server/gateway')=='10.66.0.2'
+    for src,option in [(point,False),(point.replace('<nonlocalgateway/>',''),True),
+                       (point.replace('192.0.2.55','vpn.example.org'),True)]:
+        assert ET.fromstring(migrate(src,wg_target,wgRemote=option,**hop_opts)['output']).find('.//server/gateway') is None
+    for ambiguous in [point.replace('192.0.2.55','10.66.0.2'),point.replace('10.66.0.2','10.0.0.9')]:
+        try:
+            migrate(ambiguous,wg_target,wgRemote=True,**hop_opts)
+        except Exception as err:
+            assert 'conflicts' in str(err)
+        else:
+            raise AssertionError('Unsafe WireGuard next hop accepted')
     auto=migrate(hop_src,wg_target,wgRoutes=True,**hop_opts)
     assert ET.fromstring(auto['output']).find('.//servers/server/gateway') is None
     occupied = wg_target.replace('</interfaces>', '<opt1><if>em4</if><ipaddr>10.32.0.1</ipaddr></opt1></interfaces>')
