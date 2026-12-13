@@ -82,6 +82,15 @@ Two restored routers shared CARP address `10.71.0.10` with VHID 41. Unicast pfsy
 - At all 48 observations over 47 minutes, both routers showed the expected roles, shared address and `syncok` status. The active router sent one ICMP probe per observation to a different unused address. Both state tables contained the same probe identifier each time.
 - **An unresolved pfsync issue remains.** The failed state lookup/insertion counter in `netstat -s -p pfsync` rose from 4 to 35 on each router. The probes measured state creation. The unused addresses could not reply. This test leaves established client session continuity and packet loss during failover unverified.
 
+### Established TCP connection across failovers
+
+Four isolated OPNsense 26.7 guests provided a client, two routers and an echo server. The routers shared CARP addresses on both sides and synchronized states over a dedicated link. The lab enabled peer and TCP rules and disabled outbound NAT for this routed test.
+
+- **One connection carried 4,857 of 4,857 numbered messages over 42 minutes.** The client compared each reply byte for byte, with no application retry or reconnect. Seven controlled demotions moved the primary role to the other router, followed by seven returns. The longest measured round trip was 157.4 ms.
+- Both routers showed their expected CARP roles on both interfaces, `syncok` and the established TCP state at all 42 observations. The failed state lookup/insertion count rose from 7 to 15 on each. This remains unexplained. TCP can retransmit lost packets. This run cannot establish zero packet loss, continuity through a sudden power failure or behavior with NAT.
+
+### Traffic classification
+
 On a separate isolated pair, the lab operator enabled the staged pipe, queue and classifier. Across 21 rounds over 20 minutes, the IPFW counter increased for all 210 EF-marked UDP packets to port 10555. It stayed unchanged for 210 best-effort packets to the same port and 210 EF packets to port 12000. The test measured classification only. Verify actual throughput and queue behavior under load before deployment.
 
 ## Routing, failover groups and WireGuard next hops
@@ -102,11 +111,13 @@ The DNS settings fixture passed all 33 checks after restore on a separate OPNsen
 
 A separate in-memory run checked 21 synthetic merges with the same 33 native models. Eighteen passed all checks. Two combined home network fixtures triggered generated network alias name errors. The routing and interface group fixture triggered missing group members and a reference to a group that was unavailable to the live interface list. The in-memory check does not register new interfaces with the running operating system. Review these combinations after a full restore before relying on them.
 
-After boot, the resolver guest answered the two expected test records through Unbound on port 53 and Dnsmasq on port 53053 over loopback. Unbound generated the selected 10m message and 20m RRset caches. Dnsmasq emitted strict ordering, single-label filtering, private reverse filtering and interface binding directives.
+After boot, the resolver guest answered the two expected test records through Unbound on port 53 and Dnsmasq on port 53053. All 40 recorded DNS checks passed across five rounds, using both TCP and UDP on loopback and the LAN address. Unbound generated the selected 10m message and 20m RRset caches. Dnsmasq emitted strict ordering, single-label filtering, private reverse filtering and interface binding directives.
 
 ## GRE and GIF devices
 
 The tunnel fixture passed all 36 in-memory checks on OPNsense 26.7, including the GRE, GIF and Neighbor models. The fixture included new OPT assignments, IPv4 over GRE, IPv6 over GIF and disabled rules for protocol numbers 4 and 41. Browser tests reject occupied assignments, duplicate devices, invalid addresses, mixed inner families and unsupported flags.
+
+Two isolated routers each passed 36 checks after restoring the converted XML. Both installed the permanent ARP entry for `192.168.1.44` and brought up GRE and GIF. Three IPv4 probes in each direction crossed GRE successfully. **Both routers selected GRE as their default IPv4 route in the absence of an upstream gateway.** Verify default routes before exposing either side to client traffic.
 
 ## Dynamic DNS account tests
 

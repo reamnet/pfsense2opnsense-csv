@@ -537,3 +537,53 @@ def check_ddns(migrate):
     extra=migrate(make('digitalocean-v6'),sample['output'],ddnsV6=True)
     assert not extra['skipped']
     return extra['output']
+
+
+WAN_IDENTITY="""<pfsense><system><global-v6duid>0A:00:00:03:00:01:02:11:22:33:44:55</global-v6duid>
+<dhcp6norelease/><disablechecksumoffloading/><disablesegmentationoffloading>on</disablesegmentationoffloading>
+<disablelargereceiveoffloading>1</disablelargereceiveoffloading></system>
+<interfaces><lan><if>igb1</if><ipaddr>192.168.1.1</ipaddr><subnet>24</subnet><ipaddrv6>track6</ipaddrv6>
+<track6-interface>wan</track6-interface><track6-prefix-id>12</track6-prefix-id></lan>
+<wan><if>igb0</if><ipaddr>dhcp</ipaddr><ipaddrv6>dhcp6</ipaddrv6>
+<dhcp6-ia-pd-len>8</dhcp6-ia-pd-len><dhcp6-ia-pd-send-hint/><dhcp6prefixonly/></wan>
+</interfaces></pfsense>"""
+
+
+def check_wan_identity(migrate):
+    model='OPNsense/Interfaces/settings'
+    base=BASE.replace('<OPNsense>','<OPNsense><Interfaces><settings version="1.0.0"></settings></Interfaces>')
+    opts=dict(network=True,dynamic6=True,clientIdentity=True,offload=True)
+    raw=ET.fromstring(WAN_IDENTITY).findtext('system/global-v6duid')
+    duid=raw[6:].lower()
+    def settings(result):
+        return ET.fromstring(result['output']).find(model)
+    result=migrate(WAN_IDENTITY,base,**opts)
+    assert not result['skipped'],result['skipped']
+    s=settings(result)
+    assert s.findtext('dhcp6_duid')==duid
+    for k in ['dhcp6_norelease','disablechecksumoffloading','disablesegmentationoffloading','disablelargereceiveoffloading']:
+        assert s.findtext(k)=='1'
+    assert duid not in str([result[k] for k in ['added','skipped','audit']]).lower()
+    assert not any('global-v6duid' in x for x in result['manual'])
+    assert len(settings(migrate(WAN_IDENTITY,base,network=True,dynamic6=True)))==0
+    for key in ('network','dynamic6','clientIdentity'):
+        off=settings(migrate(WAN_IDENTITY,base,**{**opts,key:False}))
+        assert off.find('dhcp6_duid') is None and off.find('dhcp6_norelease') is None
+    for good in [duid,'00:01:00:01:12:34:56:78:02:11:22:33:44:55','00:02:00:00:00:01:af','00:04'+':ab'*16]:
+        assert settings(migrate(WAN_IDENTITY.replace(raw,good),base,**opts)).findtext('dhcp6_duid')==good
+    for bad in [raw[3:],raw[:-3],raw.replace('0A:00','0A:01'),duid.replace('00:01','00:04'),
+                '00:02:00:00:00:01','00:04'+':ab'*15,duid.replace('55','ZZ'),'00:02'+':ab'*129]:
+        r=migrate(WAN_IDENTITY.replace(raw,bad),base,**opts)
+        assert r['skipped'] and settings(r).find('dhcp6_duid') is None and settings(r).find('dhcp6_norelease') is None
+    other=duid[:-2]+'99'
+    existing=base.replace('</settings>',f'<dhcp6_duid>{other}</dhcp6_duid></settings>')
+    conflict=settings(migrate(WAN_IDENTITY,existing,**opts))
+    assert conflict.findtext('dhcp6_duid')==other and conflict.find('dhcp6_norelease') is None
+    for target in [base.replace('</wan>','<dhcp6-duid>custom</dhcp6-duid></wan>'),
+                   base.replace('</settings>','<disableipv6>1</disableipv6></settings>'),
+                   base.replace('</interfaces>','<opt1><ipaddrv6>dhcp6</ipaddrv6></opt1></interfaces>')]:
+        assert settings(migrate(WAN_IDENTITY,target,**opts)).find('dhcp6_duid') is None
+    assert settings(migrate(WAN_IDENTITY.replace('>12<','>256<'),base,**opts)).find('dhcp6_duid') is None
+    off=WAN_IDENTITY.replace('>on<','>off<')
+    assert settings(migrate(off,base,**opts)).find('disablesegmentationoffloading') is None
+    return result['output']

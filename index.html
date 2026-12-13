@@ -100,6 +100,8 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="taggedPpp"> Create a dedicated 802.1Q VLAN for a tagged PPPoE WAN (also requires PPPoE replacement)</label>
 <label><input type="checkbox" id="pppoe"> Replace DHCP WAN with single-port PPPoE including credentials (requires network changes, can dial on restore)</label>
 <label><input type="checkbox" id="dynamic6"> Apply WAN DHCPv6 or SLAAC and tracked prefixes (requires network changes)</label>
+<label><input type="checkbox" id="clientIdentity"> Preserve WAN DHCPv6 client ID and no-release setting (requires dynamic IPv6, disconnect old router before use)</label>
+<label><input type="checkbox" id="offload"> Apply explicit checksum, TCP segmentation and large receive offload disables (requires network changes)</label>
 <label><input type="checkbox" id="kea4"> Use Kea for DHCPv4 (CSV needs interface and a destination subnet)</label>
 <label><input type="checkbox" id="hybridNat"> Set hybrid outbound NAT on a clean automatic destination (keeps automatic rules, requires network changes)</label>
 <label><input type="checkbox" id="matchShaper"> Stage simple one-way floating match rules as disabled traffic shaper rules</label>
@@ -116,7 +118,7 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="upstream"> Mark the source default IPv4 or IPv6 gateway as an upstream candidate (check priorities)</label>
 <label><input type="checkbox" id="enableGateways"> Enable eligible directly connected static gateways on restore for failover groups (requires network changes, can change routing)</label>
 <label><input type="checkbox" id="linkSettings"> Apply interface descriptions, MTU and MSS on matched ports</label>
-<label><input type="checkbox" id="ipTunnels"> Create GRE and GIF devices and missing OPT assignments (requires network changes, unencrypted, may activate on restore)</label>
+<label><input type="checkbox" id="ipTunnels"> Create GRE and GIF devices and missing OPT assignments (requires network changes, unencrypted, can change the default route on restore)</label>
 <label><input type="checkbox" id="bridging"> Create bridges between assigned OPT interfaces (can join separate networks)</label>
 <label>Optional port map for unused LAGG members and VLAN trunks<br><input id="physical" type="text" autocomplete="off" placeholder="igb2=igc2, igb3=igc3"></label>
 <p>Use source=destination pairs for verified spare ports. The app cannot detect hardware or network loops.</p>
@@ -392,7 +394,7 @@ const checklist={
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
   "cron": "Scheduled Tasks · Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded.",
   "syslog": "Syslog · Disabled UDP destinations with IPv4 or IPv6 literals, names, ports, RFC 3164 or RFC 5424 and application filters for supported categories. Review logging scope, service names, authentication and system categories, binding, facilities and severity levels.",
-  "system": "System · Optional identity, timezone, NTP, DNS with mapped gateways, disabled users with expiry dates, groups with remapped IDs and a shorter web session timeout. Rebuild privileges, passwords, MFA, SSH access, remaining GUI settings and system accounts.",
+  "system": "System · Optional identity, timezone, NTP, DNS with mapped gateways, disabled users with expiry dates, groups with remapped IDs and a shorter web session timeout. Optional WAN DHCPv6 client ID, no-release and three offload disable settings. Rebuild privileges, passwords, MFA, SSH access, remaining GUI settings and system accounts.",
   "staticroutes": "Static routes · Disabled IPv4 and IPv6 routes via known matching gateways. Verify next hops.",
   "sysctl": "System tunables · Optional bounded additions for kern.ipc.somaxconn, net.inet.ip.intr_queue_maxlen and net.inet.tcp sendspace, recvspace, keepidle, keepintvl, keepcnt and msl. Verify kernel support and defaults first.",
   "snmpd": "SNMP Server · Fill empty contact and location on a disabled os-net-snmp installation. Optional read community if blank. Reconfigure listeners, access controls, SNMPv3, traps and write permissions.",
@@ -861,7 +863,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       tunnelAssignments.add(id);
       mark(link,'if','descr','enable');
     }
-    return [name+' on '+parent+(id?' as '+id:'')+' · verify unencrypted peer and routes',
+    return [name+' on '+parent+(id?' as '+id:'')+' · verify unencrypted peer and default routes',
       'if '+key+' remote-addr descr '+keys.map(k=>k+suffix).join(' ')+(kind==='gif'?' link1':'')];
   });
   // The WAN changes only after the entire single-port profile has passed validation.
@@ -1155,6 +1157,60 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       if(e.constructor!==Error) throw e;
       skipped.push('Dynamic IPv6 · '+e.message);
     }
+  }
+  const interfaceSettings=model(child(op,'Interfaces'),'settings');
+  function clientDuid(value){
+    // pfSense format_duid prefixes the byte count. OPNsense writes it on disk itself.
+    check(/^(?:[0-9a-f]{2}:){6,131}[0-9a-f]{2}$/i.test(value),'invalid DHCPv6 client ID');
+    const bytes=value.toLowerCase().split(':');
+    if(bytes[0]!=='00'){
+      check(parseInt(bytes[0],16)===bytes.length-2&&bytes[1]==='00','incorrect DHCPv6 client ID length');
+      bytes.splice(0,2);
+    }
+    const [high,type,hwHigh,hwLow]=bytes;
+    const ethernet=hwHigh==='00'&&hwLow==='01';
+    check(high==='00'&&(type==='01'&&ethernet&&bytes.length===14||
+      type==='02'&&bytes.length>=7&&bytes.length<=130||
+      type==='03'&&ethernet&&bytes.length===10||type==='04'&&bytes.length===18),
+      'unsupported DHCPv6 client ID type or length');
+    return bytes.join(':');
+  }
+  if(opts.clientIdentity){
+    for(const key of ['global-v6duid','dhcp6norelease']) record('system > '+key,'WAN DHCPv6 '+key,n=>{
+      opt();
+      const source=child(child(src,'interfaces'),'wan'),wan=child(interfaces,'wan');
+      check(opts.dynamic6&&get(source,'ipaddrv6')==='dhcp6'&&used.has(child(source,'ipaddrv6'))&&get(wan,'ipaddrv6')==='dhcp6',
+        'requires successful WAN DHCPv6 migration');
+      check(interfaceSettings&&flag(interfaceSettings,'disableipv6')!=='1','requires IPv6 and global interface settings');
+      check(![...interfaces.children].some(i=>i!==wan&&get(i,'ipaddrv6')==='dhcp6')&&
+        !get(wan,'dhcp6-duid')&&!get(source,'dhcp6-duid'),'review shared or custom DHCPv6 clients manually');
+      const sys=n.parentElement;
+      check(['global-v6duid','dhcp6norelease'].every(k=>children(sys,k).length<=1&&!child(sys,k)?.childElementCount),
+        'ambiguous DHCPv6 identity settings');
+      const raw=get(sys,'global-v6duid'),duid=raw&&clientDuid(raw);
+      const existing=get(interfaceSettings,'dhcp6_duid').toLowerCase();
+      check(!existing||existing===duid,'preserving destination DHCPv6 client ID');
+      if(key==='global-v6duid'){
+        check(duid,'no explicit DHCPv6 client ID in backup');
+        ensure(interfaceSettings,'dhcp6_duid').textContent=duid;
+      }else{
+        check(/^(1|on|true|yes)?$/i.test(n.textContent.trim()),'only explicit no-release requests are supported');
+        ensure(interfaceSettings,'dhcp6_norelease').textContent='1';
+      }
+      used.add(n);
+      return ['verify ISP lease after disconnecting the old router',''];
+    });
+  }
+  if(opts.offload) for(const key of ['disablechecksumoffloading','disablesegmentationoffloading','disablelargereceiveoffloading']){
+    record('system > '+key,'Offload setting',n=>{
+      opt();
+      check(interfaceSettings,'missing global interface settings');
+      check(!n.childElementCount&&children(n.parentElement,key).length===1&&/^(1|on|true|yes)?$/i.test(n.textContent.trim()),
+        'only explicit offload disables are supported');
+      ensure(interfaceSettings,key).textContent='1';
+      used.add(n);
+      return [key,''];
+    });
   }
   record('interfaces > * > ipaddrv6','IPv6 interface',n=>{
     opt();
