@@ -124,6 +124,12 @@ Install the compatible plugin before exporting the target XML. The converter cre
 
 For pfSense provider names ending in `-v6`, the separate IPv6 option sets `web_ipify-ipv6` for Cloudflare, DigitalOcean, easyDNS, FreeDNS, Gandi, GoDaddy, HE.net DNS, No-IP, Porkbun and SPDYN. If enabled later on the router, the account checks its public address using HTTPS at api6.ipify.org. The conversion itself stays offline. Verify the provider supports AAAA updates and that the source interface has the intended public address. A and AAAA accounts may share a hostname. Unknown address families and duplicate updates need review. Custom update URLs and scripts are excluded.
 
+### ISP-specific WAN settings
+
+On a matching WAN DHCP setup, opt in to copy a list of IPv4 DHCP servers whose leases the router should reject. Existing destination policies are preserved on conflict. Packet priorities follow [pfSense numeric values](https://github.com/pfsense/pfsense/blob/master/src/etc/inc/globals.inc) for enabled DHCP clients. For example, `vo` becomes 5. The IPv6 choice requires dynamic IPv6 migration. Check the priority on the ISP link after restore.
+
+The separate **physical WAN MAC override** option copies only an explicitly configured unicast address to an enabled physical WAN with a migrated IPv4 assignment. It cannot recover the NIC’s factory address. Verify the NIC supports overrides and disconnect the old router before connecting the new one. Check other equipment for address conflicts.
+
 ### Dynamic IPv6
 
 Select network changes and dynamic IPv6 together to transfer WAN DHCPv6 or SLAAC. A pfSense delegation size of `8` represents a /56. The converter checks each tracked prefix ID against that size, including existing OPNsense assignments, and maps tracking to identity association. Conflicting requests skip the group of dynamic IPv6 changes. Check ISP authentication, DUID, custom client options, router advertisements and which service is responsible for each subnet. Sending advertisements is a separate step. Static reservations with suffixes require the same static /64 on both sides.

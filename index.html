@@ -100,6 +100,8 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="taggedPpp"> Create a dedicated 802.1Q VLAN for a tagged PPPoE WAN (also requires PPPoE replacement)</label>
 <label><input type="checkbox" id="pppoe"> Replace DHCP WAN with single-port PPPoE including credentials (requires network changes, can dial on restore)</label>
 <label><input type="checkbox" id="dynamic6"> Apply WAN DHCPv6 or SLAAC and tracked prefixes (requires network changes)</label>
+<label><input type="checkbox" id="ispDhcp"> Apply WAN DHCP lease rejection and DHCPv4/v6 packet priorities (requires network changes)</label>
+<label><input type="checkbox" id="wanMac"> Copy an explicit physical WAN MAC override (disconnect the source before use)</label>
 <label><input type="checkbox" id="clientIdentity"> Preserve WAN DHCPv6 client ID and no-release setting (requires dynamic IPv6, disconnect old router before use)</label>
 <label><input type="checkbox" id="offload"> Apply explicit checksum, TCP segmentation and large receive offload disables (requires network changes)</label>
 <label><input type="checkbox" id="kea4"> Use Kea for DHCPv4 (CSV needs interface and a destination subnet)</label>
@@ -408,7 +410,7 @@ const checklist={
   "dhcpdv6": "DHCPv6 Server · Kea DUID reservations, matching /64 suffixes, address and delegated pools, optional fixed-address exclusions, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources.",
   "dyndnses": "Dynamic DNS · Disabled os-ddclient accounts for 21 service identifiers, normalized hostnames, zones, interfaces, wildcard, TTL and optional credentials. Optional IPv6 detection via ipify for ten providers. Review provider support, record types, tokens, account permissions and address detection before activation.",
   "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, floating interfaces with optional all-interface scope, TCP and UDP state timeouts, firewall self, named ICMP and ICMPv6 types, IP-in-IP, IPv6 encapsulation, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, verified gateway references, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
-  "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN private and bogon blocks, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
+  "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN private and bogon blocks, WAN DHCP with optional lease rejection, DHCPv4/v6 priority and physical WAN MAC override, or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
   "ipsec": "IPsec · Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP.",
   "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
   "nat": "NAT · Disabled IPv4 and IPv6 forwards, ranges, GRE, ESP and ICMP, no-redirect exclusions, embedded pass and matching linked pass rules. Outbound NAT supports subnet pools with round-robin, random, sticky, bitmask or source-hash selection, round-robin host aliases, tags, inferred IPv6 and explicit dual-stack rules. Optional hybrid mode on a clean target. Subnet 1:1 and IPv6 prefix translation. Review order, automatic rules, overlapping aliases, reflection, pool behavior and endpoint-independent translation.",
@@ -1300,6 +1302,54 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     }
     return [id+' ('+nic+') '+before+' → '+ip+(dynamic?'':'/'+mask),dynamic?'if ipaddr':'if ipaddr subnet'];
   });
+  if(opts.wanMac) record('interfaces > wan > spoofmac','WAN MAC override',n=>{
+    opt();
+    const parent=n.parentElement,wan=child(interfaces,'wan'),nic=device('wan');
+    const mac=n.textContent.trim().replaceAll('-',':').toLowerCase();
+    const physical=v=>/^[a-z][a-z0-9]{0,12}\d$/.test(v)&&!/^(lo|vlan|ppp|lagg|bridge|gif|gre|wg|tun|tap|enc|ovpn)/.test(v);
+    check(used.has(child(parent,'ipaddr'))&&physical(nic)&&physical(get(parent,'if'))&&
+      !vlanNames.has(get(parent,'if'))&&flag(wan,'enable')==='1','requires a converted physical WAN on an enabled destination');
+    check(children(parent,'spoofmac').length===1&&validMember('mac',mac)&&!(parseInt(mac.slice(0,2),16)&1)&&
+      mac!=='00:00:00:00:00:00','invalid unicast WAN MAC override');
+    check(!get(wan,'spoofmac')||get(wan,'spoofmac').toLowerCase()===mac,'preserving existing WAN MAC override');
+    check(![...interfaces.children].some(i=>i!==wan&&get(i,'spoofmac').toLowerCase().replaceAll('-',':')===mac),
+      'MAC already used by another interface');
+    ensure(wan,'spoofmac').textContent=mac;
+    used.add(n);
+    return ['verify NIC support and disconnect the source router',''];
+  });
+  if(opts.ispDhcp){
+    record('interfaces > wan > dhcprejectfrom','WAN DHCP rejected servers',n=>{
+      opt();
+      const wan=child(interfaces,'wan'),p=n.parentElement;
+      check(used.has(child(p,'ipaddr'))&&get(wan,'ipaddr')==='dhcp'&&
+        ![p,wan].some(i=>flag(i,'adv_dhcp_config_file_override')==='1'),'requires a converted WAN DHCP client without configuration file overrides');
+      const list=n.textContent.split(',').map(s=>s.trim());
+      check(children(p,n.nodeName).length===1&&list.every(ipv4)&&new Set(list).size===list.length&&
+        (flag(p,'adv_dhcp_config_advanced')!=='1'||list.length===1),'requires a valid list of distinct IPv4 servers');
+      const value=list.join(',');
+      check(!get(wan,n.nodeName)||get(wan,n.nodeName)===value,'preserving existing lease rejection policy');
+      ensure(wan,n.nodeName).textContent=value;
+      used.add(n);
+      return [list.length+' server(s), check upstream leases',''];
+    });
+    for(const [enable,key,target,address,mode] of [
+      ['dhcpvlanenable','dhcpcvpt','dhcpvlanprio','ipaddr','dhcp'],
+      ['dhcp6vlanenable','dhcp6cvpt','dhcp6vlanprio','ipaddrv6','dhcp6']
+    ]) record('interfaces > wan > '+enable,'WAN '+mode+' packet priority',n=>{
+      opt();
+      const p=n.parentElement,wan=child(interfaces,'wan');
+      check(used.has(child(p,address))&&get(wan,address)===mode&&flag(p,enable)==='1'&&
+        (mode==='dhcp6'||![p,wan].some(i=>flag(i,'adv_dhcp_config_file_override')==='1'||flag(i,'adv_dhcp_config_advanced')==='1')),
+        'requires a matching basic WAN DHCP client with explicit priority enabled');
+      const priority=['bk','be','ee','ca','vi','vo','ic','nc'].indexOf(get(p,key));
+      check(priority>=0&&children(p,key).length===1&&children(p,enable).length===1,'invalid or ambiguous DHCP packet priority');
+      check(!get(wan,target)||get(wan,target)===String(priority),'preserving existing client priority');
+      ensure(wan,target).textContent=String(priority);
+      mark(p,enable,key);
+      return ['PCP '+priority+' · verify upstream tagging',''];
+    });
+  }
   const poolScope=n=>n.parentElement.nodeName==='pool'?n.parentElement.parentElement:n.parentElement;
   const rangeSelectors=scope=>[scope+' > * > range',scope+' > * > pool > range'];
   const simplePools=new Set(),newOptions=new WeakSet();

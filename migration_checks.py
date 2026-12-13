@@ -656,3 +656,34 @@ def check_floating(migrate):
     assert not migrate(sample,BASE)['skipped']
     assert migrate(sample.replace('default','enable'),BASE)['skipped']
     return yes['output']
+
+
+WAN_PROVIDER = WAN_IDENTITY.replace('<wan>','''<wan><spoofmac>02:AA:00:00:00:81</spoofmac>
+<dhcprejectfrom>192.0.2.11, 192.0.2.12</dhcprejectfrom><dhcpvlanenable/><dhcpcvpt>vo</dhcpcvpt>
+<dhcp6vlanenable/><dhcp6cvpt>bk</dhcp6cvpt>''')
+
+
+def check_provider(migrate):
+    base=BASE.replace('<wan>', '<wan><enable>1</enable>')
+    opts=dict(network=True,ispDhcp=True,wanMac=True,dynamic6=True)
+    def wan(result):
+        return ET.fromstring(result['output']).find('interfaces/wan')
+    result=migrate(WAN_PROVIDER,base,**opts)
+    assert not result['skipped'],result['skipped']
+    out=wan(result)
+    assert out.findtext('spoofmac')=='02:aa:00:00:00:81'
+    assert out.findtext('dhcprejectfrom')=='192.0.2.11,192.0.2.12'
+    assert out.findtext('dhcpvlanprio')=='5' and out.findtext('dhcp6vlanprio')=='0'
+    for disabled in [dict(network=True),dict(ispDhcp=True,wanMac=True)]:
+        skipped=wan(migrate(WAN_PROVIDER,base,**disabled))
+        assert all(skipped.find(key) is None for key in ('spoofmac','dhcpvlanprio','dhcp6vlanprio','dhcprejectfrom'))
+    for old,new,key in [('02:AA','01:AA','spoofmac'),('02:AA:00:00:00:81','00:00:00:00:00:00','spoofmac'),
+                        ('igb0','vlan01','spoofmac'),('>vo<','>bad<','dhcpvlanprio'),
+                        ('192.0.2.12','192.0.2.999','dhcprejectfrom'),('192.0.2.12','192.0.2.11','dhcprejectfrom'),
+                        ('>12<','>256<','dhcp6vlanprio')]:
+        bad=migrate(WAN_PROVIDER.replace(old,new),base,**opts)
+        assert bad['skipped'] and wan(bad).find(key) is None,(old,new,bad['skipped'])
+    for key,v in [('spoofmac','02:aa:00:00:00:82'),('dhcpvlanprio','3'),('dhcprejectfrom','192.0.2.19')]:
+        keep=base.replace('</wan>',f'<{key}>{v}</{key}></wan>')
+        assert wan(migrate(WAN_PROVIDER,keep,**opts)).findtext(key)==v
+    return result['output']
