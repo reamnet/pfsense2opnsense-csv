@@ -2,7 +2,7 @@
 
 A standalone, browser-based migration helper for pfSense → OPNsense. **Partial migration only.** No backend, analytics, remote assets, or browser storage. Download `index.html` from a trusted copy of this repository and open it in a modern browser. Try the sample data before using real files. For shared access, serve just `index.html` over HTTPS on a static host such as GitHub Pages. Never add backups to the repository or web directory.
 
-[Download the offline ZIP](https://github.com/reamnet/pfsense2opnsense-csv/raw/refs/heads/main/exports/Portshift.zip) · [All 81 comparison entries](exports/COMPARISON.md) · [Excel workbook](exports/Portshift-comparison.xlsx) · [Comparison CSV](exports/Portshift-comparison.csv)
+[Download the offline ZIP](https://github.com/reamnet/pfsense2opnsense-csv/raw/refs/heads/main/exports/Portshift.zip) · [All 82 comparison entries](exports/COMPARISON.md) · [Excel workbook](exports/Portshift-comparison.xlsx) · [Comparison CSV](exports/Portshift-comparison.csv)
 
 ## What transfers
 
@@ -11,7 +11,7 @@ A standalone, browser-based migration helper for pfSense → OPNsense. **Partial
 | 1–39 | Seven CSV layouts | The browser tests exercise every listed field and its alternative header spellings. Some fields control whether a record is imported. |
 | 40 | Other CSV columns | The app reports the column and review count. Its values stay out of the output. |
 | 41–66 | The 26 pfSense XML backup menu areas | 24 have partial mappings. Vouchers and historical graphs produce separate downloads. |
-| 67–81 | Additional XML sections | 15 have partial mappings, including gateways, trust material, bridges and relays. |
+| 67–82 | Additional XML sections | 16 have partial mappings, including gateways, trust material, bridges and relays. |
 
 To see what transfers **from your own backup**, extract the ZIP and open `Portshift/index.html`. Select the source file and, for a merged restore, a fresh OPNsense XML backup. Select **Review conversion**, then **Download field comparison CSV**. The comparison shows how many occurrences of each field were mapped and how many need review. A skipped record can leave several fields for review. Check the skipped-record reasons alongside the counts.
 
@@ -19,7 +19,7 @@ A successful conversion does not certify that the destination has the same behav
 
 ## Migrating a router
 
-Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. The other two produce a voucher reissue plan and RRDtool graph exports. There are also mappings for fifteen additional XML sections. Read [the coverage table](COVERAGE.md), [CSV comparison](conversion-coverage.csv) and [OPNsense lab results](LAB-VALIDATION.md) before switching routers.
+Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. The other two produce a voucher reissue plan and RRDtool graph exports. There are also mappings for sixteen additional XML sections. Read [the coverage table](COVERAGE.md), [CSV comparison](conversion-coverage.csv) and [OPNsense lab results](LAB-VALIDATION.md) before switching routers.
 
 1. Export **All** as unencrypted XML from pfSense under Diagnostics → Backup & Restore. Include package data if you want WireGuard records and package suggestions. Include RRD data only if you need historical graphs. Each file must be UTF-8 and at most 20 MiB.
 2. Prepare an isolated target on the intended OPNsense version. Assign matching WAN, LAN and OPT numbers, install the relevant plugins and initialize target services. Export a fresh, full, unencrypted backup from System → Configuration → Backups. Save an untouched copy for rollback.
@@ -140,6 +140,10 @@ Select network changes and dynamic IPv6 together to transfer WAN DHCPv6 or SLAAC
 **Preserve WAN DHCPv6 client ID** requires a successful WAN DHCPv6 conversion. It copies an explicit global DUID from the pfSense backup and can set the flag that prevents releasing a lease on shutdown. The converter strips the pfSense length prefix, supports Ethernet LLT and LL, enterprise and UUID identifiers, and leaves conflicting IDs, multiple DHCPv6 clients and invalid lengths for review. A generated ID that only exists on the old router’s disk cannot be recovered from XML. Protect the merged file. Disconnect the old router before connecting its replacement to the ISP. Verify the actual lease, delegated prefix and IAID after cutover.
 
 **Offload settings** require network changes. The converter can disable checksum offload, TCP segmentation offload and large receive offload when pfSense explicitly disables them. Missing or false flags leave the destination alone. Check your NIC and hypervisor requirements separately.
+
+### Stacked VLANs
+
+Select network changes and **Create stacked QinQ VLANs** on a compatible target. The [pfSense QinQ editor](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/interfaces_qinq_edit.php) stores inner tags as a space-separated list. Portshift builds one outer device with the declared protocol and one 802.1Q device per member following [OPNsense interface generation](https://github.com/opnsense/core/blob/26.7/src/etc/inc/interfaces.inc). Select VLAN OPT assignment separately to bind missing OPT ports. A conflicting outer VLAN, missing tag type, duplicate or invalid member skips the stack. Check MTU, physical switch tagging, automatic interface groups and isolation before connecting the trunk.
 
 ### GRE and GIF
 

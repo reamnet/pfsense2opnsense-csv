@@ -118,6 +118,7 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="customDhcp"> Transfer selected numbered DHCPv4 options to disabled Kea (requires network changes and Kea IPv4, may include sensitive data)</label>
 <label><input type="checkbox" id="newKea"> Create missing subnets on disabled Kea services for static interfaces</label>
 <label><input type="checkbox" id="replacePool"> Replace a single untagged Dnsmasq IPv4 pool per interface</label>
+<label><input type="checkbox" id="qinq"> Create stacked QinQ VLANs on verified trunks (requires network changes)</label>
 <label><input type="checkbox" id="assignVlan"> Create missing VLAN OPT assignments and preserve their enabled state</label>
 <label><input type="checkbox" id="wanBlocks"> Add source WAN private and bogon blocks (can cut off private uplinks, requires network changes)</label>
 <label><input type="checkbox" id="upstream"> Mark the source default IPv4 or IPv6 gateway as an upstream candidate (check priorities)</label>
@@ -426,7 +427,7 @@ const checklist={
   "sysctl": "System tunables · Optional bounded additions for kern.ipc.somaxconn, net.inet.ip.intr_queue_maxlen and net.inet.tcp sendspace, recvspace, keepidle, keepintvl, keepcnt and msl. Verify kernel support and defaults first.",
   "snmpd": "SNMP Server · Fill empty contact and location on a disabled os-net-snmp installation. Optional read community if blank. Reconfigure listeners, access controls, SNMPv3, traps and write permissions.",
   "shaper": "Traffic Shaper · Disabled pipe proposals from absolute ALTQ bandwidth and weighted queues. Separate dummynet match rules can target imported limiters. Rebuild ALTQ-specific policies and verify scheduler behavior.",
-  "vlans": "VLANs · 802.1Q tags and priorities on mapped parents. Optional creation of missing OPT assignments with the source enabled state and a dedicated VLAN for PPPoE. Check trunk and switch settings.",
+  "vlans": "VLANs · 802.1Q and 802.1ad tags and priorities on mapped parents. Optional creation of missing OPT assignments with the source enabled state and a dedicated VLAN for PPPoE. Check trunk and switch settings.",
   "wol": "Wake-on-LAN · Saved MAC entries on mapped interfaces with os-wol installed.",
   "gateways": "IPv4 and IPv6 next hops, forced-down flags, monitor routes, payload, whole-second intervals, thresholds, weights and optional upstream candidates. Optional activation of directly connected gateways. Groups require enabled members and support sticky round-robin. Review default routes, sub-second timers and policy routing.",
   "ca": "Optional PEM authorities with parent-first issuer resolution. Verify fingerprints, chains and trust. CA signing keys stay excluded.",
@@ -442,7 +443,8 @@ const checklist={
   "crl": "Optional base64 PEM revocation list snapshot per issuer with OpenVPN references. Verify signature, issuer, expiry and update process. Rebuild internal issuance and revocation management.",
   "hasync": "Optional unicast firewall state synchronization over a dedicated static IPv4 OPT link. Activates on restore. Verify physical isolation, peer trust, version, firewall rules and failover. Rebuild configuration synchronization separately.",
   "gres": "Optional numbered GRE tunnels with a mapped parent, literal outer peer, one IPv4 or IPv6 inner pair and a new OPT assignment. Review dual-stack GRE, custom flags, gateway selection and routing.",
-  "gifs": "Optional numbered GIF tunnels with IPv4 or IPv6 endpoints, ECN flag and a new OPT assignment. Review asymmetric filtering, address overrides and routes."
+  "gifs": "Optional numbered GIF tunnels with IPv4 or IPv6 endpoints, ECN flag and a new OPT assignment. Review asymmetric filtering, address overrides and routes.",
+  "qinqs": "Optional stacked VLANs with explicit C-tag or S-tag, up to 256 distinct inner 802.1Q tags per stack, mapped parents and optional missing OPT assignments. Check automatic groups, hardware tagging, MTU and trunk configuration."
 };
 for(const [key,description] of Object.entries(checklist)){
   show('p',key+' · '+description,$('#coverage'));
@@ -498,12 +500,14 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
   const sourceVlans=children(child(src,'vlans'),'vlan');
   const vlanName=v=>get(v,'vlanif')||get(v,'if')+'.'+get(v,'tag');
   const vlanNames=new Set(sourceVlans.map(vlanName));
+  const stacks=children(child(src,'qinqs'),'qinqentry');
+  const stackNames=new Set(stacks.map(vlanName));
   function device(id){
     if(!logical(id)) return false;
     const source=child(child(src,'interfaces'),id),nic=get(source,'if');
     if(wgAssigned(source)&&!wgInterfaces.has(id)) return false;
     if(/^(gre|gif)\d+$/.test(nic)&&!tunnelAssignments.has(id)) return false;
-    if(vlanNames.has(nic)&&(!mappedVlans.has(nic)||mappedVlans.get(nic)!==get(child(interfaces,id),'if'))) return false;
+    if((vlanNames.has(nic)||stackNames.has(nic)||/\.\d+\.\d+$/.test(nic))&&(!mappedVlans.has(nic)||mappedVlans.get(nic)!==get(child(interfaces,id),'if'))) return false;
     if(/^(lagg|bridge|ovpn|pppoe|gre|gif)\d/.test(nic)&&nic!==get(child(interfaces,id),'if')) return false;
     return get(child(interfaces,id),'if');
   }
@@ -843,16 +847,59 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     const parent=parents.get(get(n,'if'))||(!occupied.has(trunk)&&trunk), tag=get(n,'tag'), pcp=get(n,'pcp')||'0';
     const vlans=model(root,'vlans');
     check(parent && vlans,'requires a mapped parent and VLAN model');
-    check(/^[1-9]\d{0,3}$/.test(tag) && +tag<=4094 && /^[0-7]$/.test(pcp) && (!get(n,'proto')||get(n,'proto')==='802.1q'),'unsupported tag, priority or protocol');
+    const type=get(n,'tag_type');
+    check(['','ctag','stag'].includes(type),'unknown VLAN tag type');
+    const proto=type==='stag'?'802.1ad':get(n,'proto')||'802.1q';
+    check(['802.1q','802.1ad'].includes(proto)&&(!get(n,'proto')||get(n,'proto')===proto)&&
+      (type!=='ctag'||proto==='802.1q'),'conflicting VLAN protocols');
+    check(/^[1-9]\d{0,3}$/.test(tag) && +tag<=4094 && /^[0-7]$/.test(pcp),'unsupported tag, priority or protocol');
     const old=vlanName(n);
     check(sourceVlans.filter(v=>vlanName(v)===old).length===1,'duplicate source VLAN device');
     const existing=children(vlans,'vlan').find(v=>get(v,'if')===parent&&get(v,'tag')===tag);
-    if(existing&&get(existing,'vlanif')) mappedVlans.set(old,get(existing,'vlanif'));
+    check(!stackNames.has(old),'outer tag also used by a QinQ stack');
+    if(existing&&get(existing,'vlanif')){
+      const stacked=children(vlans,'vlan').some(row=>get(row,'if')===get(existing,'vlanif'));
+      check((get(existing,'proto')||(stacked?'802.1ad':'802.1q'))===proto&&
+        (get(existing,'pcp')||'0')===pcp,'existing VLAN protocol or priority differs');
+      mappedVlans.set(old,get(existing,'vlanif'));
+    }
     const vlanif=nextVlan(vlans);
-    insert(vlans,'vlan',{if:parent,tag,pcp,vlanif,descr:get(n,'descr')},['if','tag']);
+    insert(vlans,'vlan',{if:parent,tag,pcp,vlanif,proto,descr:get(n,'descr')},['if','tag']);
     mappedVlans.set(old,vlanif);
-    return [vlanif+' on '+parent+' tag '+tag+' · verify assignment','if tag pcp descr proto vlanif'];
+    return [vlanif+' on '+parent+' tag '+tag+' · verify assignment','if tag pcp descr proto tag_type vlanif'];
   },entries=>entries.filter(([,v])=>!pppVlans.includes(v)));
+  record('qinqs > qinqentry','Stacked VLANs',n=>{
+    opt();
+    requireOpt('qinq','stacked QinQ VLANs');
+    const vlans=model(root,'vlans'),port=get(n,'if'),trunk=spare.get(port);
+    const parent=parents.get(port)||(!occupied.has(trunk)&&trunk);
+    const tag=get(n,'tag'),source=vlanName(n),type=get(n,'tag_type'),pcp=get(n,'pcp')||'0';
+    check(vlans&&parent&&/^[a-z][a-z0-9_]{0,12}\d$/.test(parent)&&
+      !/^(vlan|qinq|ppp|bridge|gre|gif|wg|lo|tun|tap|ovpn)/.test(parent),'requires a mapped physical or LAGG trunk');
+    check(positive(tag,4094)&&source===port+'.'+tag&&['ctag','stag'].includes(type)&&/^[0-7]$/.test(pcp),
+      'requires an explicit C-tag or S-tag and valid outer interface');
+    check(stacks.filter(row=>vlanName(row)===source).length===1&&!vlanNames.has(source)&&
+      !children(vlans,'vlan').some(v=>get(v,'if')===parent&&get(v,'tag')===tag),'outer VLAN already in use');
+    const tags=get(n,'members').split(/\s+/);
+    check(tags.length<=256&&tags.every(t=>positive(t,4094)&&!vlanNames.has(source+'.'+t))&&
+      new Set(tags).size===tags.length&&children(n,'members').length===1,'requires 1–256 distinct numeric inner tags');
+    const outer=nextVlan(vlans);
+    const names=new Set([...occupied,...children(vlans,'vlan').map(v=>get(v,'vlanif'))]);
+    const rows=[];
+    let i=0;
+    for(const t of tags){
+      while(names.has('qinq0'+i)) i++;
+      const name='qinq0'+i++;
+      rows.push({if:outer,tag:t,pcp:'0',proto:'802.1q',vlanif:name});
+    }
+    append(vlans,'vlan',{if:parent,tag,pcp,proto:type==='stag'?'802.1ad':'802.1q',vlanif:outer,descr:get(n,'descr')});
+    mappedVlans.set(source,outer);
+    for(const row of rows){
+      append(vlans,'vlan',row);
+      mappedVlans.set(source+'.'+row.tag,row.vlanif);
+    }
+    return [outer+' on '+parent+' · '+tags.length+' inner tags, review trunk MTU and groups','if tag pcp tag_type vlanif descr members'];
+  });
   for(const n of assignments){
     const id=n.nodeName,nic=mappedVlans.get(get(n,'if'));
     if(!root||!opts.assignVlan||!nic||!/^opt[1-9]\d*$/.test(id)||child(interfaces,id)||occupied.has(nic)) continue;

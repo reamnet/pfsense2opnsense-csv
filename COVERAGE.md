@@ -1,6 +1,6 @@
 # Migration coverage
 
-For the full list matched to the converter, see [all 81 rows](exports/COMPARISON.md), the [workbook](exports/Portshift-comparison.xlsx) or the [comparison CSV](exports/Portshift-comparison.csv). The row numbers follow the order in the [source reference](conversion-coverage.csv). The field counts in this document describe the supported layouts. Each router has its own inventory.
+For the full list matched to the converter, see [all 82 rows](exports/COMPARISON.md), the [workbook](exports/Portshift-comparison.xlsx) or the [comparison CSV](exports/Portshift-comparison.csv). The row numbers follow the order in the [source reference](conversion-coverage.csv). The field counts in this document describe the supported layouts. Each router has its own inventory.
 
 Netgate documents [XML backup options](https://docs.netgate.com/pfsense/en/latest/backup/configuration.html). The [pfSense backup page](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/diag_backup.php) defines **26** selectable areas in build_area_list, excluding All. Each menu entry contains a variable number of settings. A full export can include additional sections, e.g. gateways, certificates, virtual IPs and bridges. Installed packages define their own schemas. There is no fixed number of fields.
 
@@ -32,7 +32,7 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 | System tunables | `sysctl` | Optional bounded additions for kern.ipc.somaxconn, net.inet.ip.intr_queue_maxlen and net.inet.tcp sendspace, recvspace, keepidle, keepintvl, keepcnt and msl. Verify kernel support and defaults first. |
 | SNMP Server | `snmpd` | Fill empty contact and location on a disabled os-net-snmp installation. Optional read community if blank. Reconfigure listeners, access controls, SNMPv3, traps and write permissions. |
 | Traffic Shaper | `shaper` | Disabled pipe proposals from absolute ALTQ bandwidth and weighted queues. Separate dummynet match rules can target imported limiters. Rebuild ALTQ-specific policies and verify scheduler behavior. |
-| VLANs | `vlans` | 802.1Q tags and priorities on mapped parents. Optional creation of missing OPT assignments with the source enabled state and a dedicated VLAN for PPPoE. Check trunk and switch settings. |
+| VLANs | `vlans` | 802.1Q and 802.1ad tags and priorities on mapped parents. Optional creation of missing OPT assignments with the source enabled state and a dedicated VLAN for PPPoE. Check trunk and switch settings. |
 | Wake-on-LAN | `wol` | Saved MAC entries on mapped interfaces with os-wol installed. |
 
 ## Additional XML sections
@@ -51,13 +51,14 @@ The converter targets a current OPNsense XML backup. **24 areas have partial XML
 - **hasync** · Optional unicast firewall state synchronization over a dedicated static IPv4 OPT link. Activates on restore. Verify physical isolation, peer trust, version, firewall rules and failover. Rebuild configuration synchronization separately.
 - **gres** · Optional numbered GRE tunnels with a mapped parent, literal outer peer, one IPv4 or IPv6 inner pair and a new OPT assignment. Review dual-stack GRE, custom flags, gateway selection and routing.
 - **gifs** · Optional numbered GIF tunnels with IPv4 or IPv6 endpoints, ECN flag and a new OPT assignment. Review asymmetric filtering, address overrides and routes.
+- **qinqs** · Optional stacked VLANs with explicit C-tag or S-tag, up to 256 distinct inner 802.1Q tags per stack, mapped parents and optional missing OPT assignments. Check automatic groups, hardware tagging, MTU and trunk configuration.
 - **ifgroups** · Interface groups with assigned members and references from disabled firewall rules. Optional rules for active WireGuard, OpenVPN and IPsec groups. Verify group ordering, tunnel membership and firewall policy.
 
 ## Checking one backup
 
 Use **Download field comparison CSV** after a review. It counts occurrences of each XML leaf path and attribute or CSV column. A field can be mapped for some records and require review for others. The table counts a field when its converter uses it, including transformations such as new IDs and disabled staging. Metadata, unchecked options, skipped records and separate exports can all contribute to review counts. Field names may contain site-specific identifiers. Keep reports private.
 
-The [static comparison](conversion-coverage.csv) lists all seven supported CSV layouts and the 26 menu areas plus 15 additional XML sections. A CSV export only contains the columns included by its exporter. Full migration requires full XML from each router.
+The [static comparison](conversion-coverage.csv) lists all seven supported CSV layouts and the 26 menu areas plus 16 additional XML sections. A CSV export only contains the columns included by its exporter. Full migration requires full XML from each router.
 
 ### CSV coverage
 

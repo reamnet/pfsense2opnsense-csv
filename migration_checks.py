@@ -767,3 +767,35 @@ def check_custom_resolver(migrate):
     bad=migrate(resolver_block('server:\nserve-expired-ttl: 30'),BASE,resolverCustom=True)
     assert bad['skipped'] and advanced(bad) is None
     return result['output']
+
+
+QINQ="""<pfsense><interfaces><lan><if>igb1</if><ipaddr>192.168.1.1</ipaddr><subnet>24</subnet></lan>
+<opt2><if>igb1.200.45</if><enable/><descr>Inner45</descr><ipaddr>10.45.0.1</ipaddr><subnet>24</subnet></opt2>
+</interfaces><qinqs><qinqentry><if>igb1</if><tag_type>stag</tag_type><tag>200</tag>
+<members>44 45</members><descr>Provider</descr><vlanif>igb1.200</vlanif></qinqentry></qinqs>
+<vlans><vlan><if>igb1</if><tag>400</tag><tag_type>stag</tag_type><pcp>4</pcp></vlan></vlans>
+</pfsense>"""
+
+
+def check_stacked(migrate):
+    base=BASE.replace('<nat/>','<vlans version="1.0.0"/><nat/>')
+    opts=dict(network=True,qinq=True,assignVlan=True)
+    def tree(res):
+        return ET.fromstring(res['output'])
+    result=migrate(QINQ,base,**opts)
+    assert not result['skipped'],result['skipped']
+    out=tree(result)
+    single,outer,a,b=out.findall('vlans/vlan')
+    assert single.findtext('proto')==outer.findtext('proto')=='802.1ad'
+    assert all(t.findtext('proto')=='802.1q' and t.findtext('if')==outer.findtext('vlanif') for t in (a,b))
+    assert out.findtext('interfaces/opt2/if')==b.findtext('vlanif')
+    assert out.findtext('interfaces/opt2/ipaddr')=='10.45.0.1'
+    assert tree(migrate(QINQ.replace('stag','ctag'),base,**opts)).findtext('vlans/vlan[2]/proto')=='802.1q'
+    assert len(tree(migrate(QINQ,result['output'],**opts)).findall('vlans/vlan'))==4
+    for bad in ['44 44','44 4095','0 45','44-45','44 bogus',' '.join(map(str,range(1,258)))]:
+        test=tree(migrate(QINQ.replace('44 45',bad),base,**opts))
+        assert len(test.findall('vlans/vlan'))==1 and test.find('interfaces/opt2') is None
+    occupied=base.replace('</interfaces>','<opt2><if>em2</if><ipaddr>10.11.0.1</ipaddr></opt2></interfaces>')
+    for flags in (opts,dict(network=True,assignVlan=True)):
+        assert tree(migrate(QINQ,occupied,**flags)).findtext('interfaces/opt2/ipaddr')=='10.11.0.1'
+    return result['output']
