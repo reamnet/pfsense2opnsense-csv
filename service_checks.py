@@ -159,6 +159,27 @@ def check_vpn(migrate):
     tree = ET.fromstring(result['output'])
     server=tree.find('.//Instance')
     assert server.findtext('redirect_gateway')=='def1,ipv6'
+    roaming = source.replace('<vpnid>7', """<mode>server_tls_user</mode><cert_depth>3</cert_depth>
+        <dynamic_ip>yes</dynamic_ip><passtos>yes</passtos><strictusercn>yes</strictusercn>
+        <username_as_common_name>enabled</username_as_common_name><vpnid>7""")
+    def imported(doc):
+        return ET.fromstring(migrate(doc,base,trust=True)['output']).find('.//Instance')
+    staged_result=migrate(roaming,base,trust=True)
+    assert not staged_result['skipped'],staged_result['skipped']
+    staged=ET.fromstring(staged_result['output']).find('.//Instance')
+    assert staged.findtext('enabled')=='0' and staged.findtext('cert_depth')=='3'
+    assert staged.findtext('various_flags')=='passtos,persist-remote-ip,float'
+    assert staged.findtext('strictusercn')=='1' and staged.findtext('username_as_common_name')=='1'
+    assert imported(roaming.replace('>3</cert_depth>','>6</cert_depth>')) is None
+    assert imported(roaming.replace('<cert_depth>3</cert_depth>','')).findtext('cert_depth')=='1'
+    explicit=imported(roaming.replace('<cert_depth>3</cert_depth>','<cert_depth/>'))
+    assert explicit.find('cert_depth') is None
+    plain=imported(roaming.replace('server_tls_user','server_tls').replace('>yes<','>no<'))
+    assert all(plain.find(k) is None for k in ('strictusercn','username_as_common_name','various_flags'))
+    client=source.replace('</openvpn>',"""<openvpn-client><caref>64cafe1234567</caref>
+        <server_addr>vpn.example.org</server_addr><route_no_pull>yes</route_no_pull>
+        <dynamic_ip>on</dynamic_ip><passtos>off</passtos></openvpn-client></openvpn>""")
+    assert imported(client).findtext('various_flags')=='route-nopull,persist-remote-ip,float'
     first,second=tree.findall('.//Overwrite')
     assert all(o.findtext('servers')==server.get('uuid') and o.findtext('enabled')=='0' for o in (first,second))
     assert first.findtext('local_networks')=='10.0.1.0/24,2001:db8:1::/64'
@@ -175,7 +196,7 @@ def check_vpn(migrate):
     for old,new in [('>7</server_list>','>99</server_list>'),('office1','DEFAULT'),('10.0.2.0/24','10.0.2.0/44')]:
         bad=migrate(source.replace(old,new),base,trust=True)
         assert len(ET.fromstring(bad['output']).findall('.//Overwrite'))==1
-    return result['output']
+    return staged_result['output']
 
 FORWARD = """<pfsense><interfaces><wan><if>igb0</if><ipaddr>192.0.2.1</ipaddr><subnet>24</subnet></wan></interfaces>
 <unbound><hosts><host>forward</host><domain>lab.test</domain><ip>192.0.2.99</ip></hosts>

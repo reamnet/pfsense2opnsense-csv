@@ -142,7 +142,11 @@ Each device needs a unique unused name and a compatible model in the destination
 
 The converter stages these profiles disabled. Select trust and private keys only for a trusted offline conversion. Client passwords and IPsec shared secrets require a separate selection. Inspect authentication mode and certificate use, verify the remote peer and configure missing credentials before enabling any profile.
 
-For OpenVPN, verify the tunnel network, key direction, route pushes and client isolation. For IPsec, check the global service switch, both the connection and child settings, local and remote selectors, and the route to the remote subnet. Both require appropriate firewall policies. The [lab notes](LAB-VALIDATION.md) describe the specific working test configurations.
+For OpenVPN, verify the tunnel network, key direction, route pushes and client isolation. Dynamic peer IP on either side sets both `persist-remote-ip` and `float`. Review whether the peer should be able to change address. ToS passthrough is independent. Server certificate depths 1–5 transfer. An omitted depth in a TLS server mode defaults to one, while an explicitly empty depth stays unset.
+
+On a TLS plus user authentication TUN server, the converter can stage the username as common name setting and strict username matching. **Recreate the authentication backend before enabling the server.** Test one authorized user and confirm that invalid credentials and mismatched names are rejected as intended. Verify each client-specific override with the resulting common name.
+
+For IPsec, check the global service switch, both the connection and child settings, local and remote selectors, and the route to the remote subnet. Both require appropriate firewall policies. The [lab notes](LAB-VALIDATION.md) describe the specific working test configurations.
 
 ## CSV shortcuts
 

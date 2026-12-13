@@ -389,7 +389,7 @@ const checklist={
   "ipsec": "IPsec · Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP.",
   "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
   "nat": "NAT · Disabled IPv4 and IPv6 forwards, ranges, GRE, ESP and ICMP, no-redirect exclusions, embedded pass and matching linked pass rules. Outbound NAT supports aligned static pools, tags, inferred IPv6 and explicit dual-stack rules. Optional hybrid mode on a clean target. Subnet 1:1 and IPv6 prefix translation. Review order, automatic rules, overlapping aliases, reflection, pool algorithms and endpoint-independent translation.",
-  "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Optional TLS keys and passwords. Review authentication, default overrides, custom directives, key directions and shared-key designs.",
+  "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Server certificate depth, selected username checks, dynamic peer flags and ToS. Optional TLS keys and passwords. Rebuild authentication backends and review default overrides, custom directives, key directions and shared-key designs.",
   "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, automatic routes or a single policy next hop and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
   "cron": "Scheduled Tasks · Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded.",
@@ -2606,16 +2606,38 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
         const values=[];
         for(const [key,target] of Object.entries(options)){
           if(!child(n,key)) continue;
-          const on=key==='duplicate_cn'?flag(n,key)==='1':
-            ['yes','true','1','on','enabled'].includes(get(n,key));
-          if(on) values.push(target);
+          const value=get(n,key).toLowerCase();
+          if(!['','yes','true','1','on','enabled','no','false','0','off','disabled'].includes(value)) continue;
+          const on=key==='duplicate_cn'&&!value||['yes','true','1','on','enabled'].includes(value);
+          if(on) values.push(...[target].flat());
           keys.push(key);
         }
         if(values.length) fields[field]=values.join(',');
       }
-      vpnFlags('various_flags',server?{client2client:'client-to-client',duplicate_cn:'duplicate-cn'}:
-        {route_no_pull:'route-nopull',route_no_exec:'route-noexec'});
+      const roleFlags=server?{client2client:'client-to-client',duplicate_cn:'duplicate-cn'}:
+        {route_no_pull:'route-nopull',route_no_exec:'route-noexec'};
+      vpnFlags('various_flags',{...roleFlags,passtos:'passtos',dynamic_ip:['persist-remote-ip','float']});
       if(server){
+        // pfSense uses depth one for TLS server modes when the field is absent.
+        const depth=get(n,'cert_depth');
+        if(depth){
+          check(/^[1-5]$/.test(depth),'invalid certificate depth');
+          fields.cert_depth=depth;
+          keys.push('cert_depth');
+        }else if(!child(n,'cert_depth')&&['p2p_tls','server_tls','server_tls_user'].includes(get(n,'mode'))){
+          fields.cert_depth='1';
+        }
+        if(get(n,'mode')==='server_tls_user'&&dev_type==='tun'){
+          const username=get(n,'username_as_common_name');
+          if(['enabled','disabled'].includes(username)){
+            fields.username_as_common_name=username==='enabled'?'1':'0';
+            keys.push('username_as_common_name');
+          }
+          if(['yes','true','1','on'].includes(get(n,'strictusercn'))){
+            fields.strictusercn='1';
+            keys.push('strictusercn');
+          }
+        }
         vpnFlags('various_push_flags',{push_blockoutsidedns:'block-outside-dns',push_register_dns:'register-dns'});
         serverOptions(n,fields,keys);
       }
@@ -2657,6 +2679,8 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       }
       const review=[];
       if(fields.redirect_gateway) review.push('default routes');
+      if(fields.various_flags?.includes('float')) review.push('peer address changes');
+      if(server&&['server_tls_user','server_user'].includes(get(n,'mode'))) review.push('user authentication backend and common names');
       if(cert&&!get(cert,'prv')) review.push('private key');
       if(get(n,'tls')&&!key) review.push('TLS key');
       if(get(n,'auth_user')&&!fields.username) review.push('password');
