@@ -725,3 +725,45 @@ def check_client_timers(migrate):
     keep=wan(migrate(CLIENT_TIMERS,existing,**opts))
     assert keep.findtext('adv_dhcp_pt_retry')=='11' and keep.find('adv_dhcp_config_advanced') is None
     return result['output']
+
+
+def resolver_block(config):
+    from base64 import b64encode
+    data=b64encode(config.encode()).decode()
+    return f'<pfsense><unbound><enable/><custom_options>{data}</custom_options></unbound></pfsense>'
+
+
+CUSTOM_RESOLVER=resolver_block("""# Test cache settings
+server:
+  serve-expired: yes
+  serve-expired-ttl: 600
+  serve-expired-reply-ttl: 15
+  serve-expired-ttl-reset: no
+  serve-expired-client-timeout: 1500
+  cache-max-negative-ttl: 300
+  discard-timeout: 1900
+  harden-below-nxdomain: yes
+  extended-statistics: yes
+""")
+
+
+def check_custom_resolver(migrate):
+    def advanced(result):
+        return ET.fromstring(result['output']).find('.//unboundplus/advanced')
+    result=migrate(CUSTOM_RESOLVER,BASE,resolverCustom=True)
+    assert not result['skipped'],result['skipped']
+    fields=advanced(result)
+    assert len(fields)==9 and fields.findtext('serveexpiredreplyttl')=='15'
+    assert fields.findtext('extendedstatistics')=='1' and fields.findtext('serveexpiredttlreset')=='0'
+    assert fields.findtext('cachemaxnegativettl')=='300' and fields.findtext('discardtimeout')=='1900'
+    assert advanced(migrate(CUSTOM_RESOLVER,BASE)) is None
+    plain='<pfsense><unbound><enable/><dnsrecordcache/></unbound></pfsense>'
+    assert advanced(migrate(plain,BASE,resolverSettings=True)).findtext('serveexpired')=='1'
+    for v in ['serve-expired: no','serve-expired-ttl: 0','cache-max-negative-ttl: 9999999',
+              'harden-below-nxdomain: no','local-data: "private.example A 192.0.2.1"','include: "other.conf"','other: yes']:
+        src=resolver_block('server:\nserve-expired: yes\n'+v)
+        bad=migrate(src,BASE,resolverCustom=True)
+        assert bad['skipped'] and advanced(bad) is None and 'private.example' not in str(bad)
+    bad=migrate(resolver_block('server:\nserve-expired-ttl: 30'),BASE,resolverCustom=True)
+    assert bad['skipped'] and advanced(bad) is None
+    return result['output']

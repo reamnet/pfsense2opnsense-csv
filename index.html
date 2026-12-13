@@ -93,6 +93,7 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="useUnbound"> Send Dnsmasq host overrides to Unbound</label>
 <label><input type="checkbox" id="dnsBindings"> Apply explicit Unbound LAN listeners and outbound interfaces (requires network changes)</label>
 <label><input type="checkbox" id="forwarderSettings"> Apply Dnsmasq DNS forwarding and registration settings on matching listeners (requires network changes)</label>
+<label><input type="checkbox" id="resolverCustom"> Translate selected Unbound server cache and statistics directives (no raw configuration)</label>
 <label><input type="checkbox" id="resolverMemory"> Copy Unbound message and RRset cache sizes (check available memory)</label>
 <label><input type="checkbox" id="resolverSettings"> Apply Unbound DNSSEC, hardening, static registration, local zone and cache settings</label>
 <label><input type="checkbox" id="publishHosts"> Enable imported host overrides on an already active Unbound resolver</label>
@@ -406,7 +407,7 @@ const checklist={
   "voucher": "Captive Portal Vouchers · Separate JSON plan with zone, roll, issued count and duration. Check remaining tickets and reissue codes. No live sessions or original codes transfer.",
   "widgets": "Dashboard Widgets · Optional root dashboard layout if empty. Common widgets only, arranged on a new grid. Check per-user layouts manually.",
   "dnsmasq": "DNS Forwarder · Multiple addresses per host, CNAMEs and plain domain forwarding. Optional forwarding order, single-label and private reverse query restrictions, DHCP registration and strict binding for matching listeners. Check custom directives, ports and system DNS policy.",
-  "unbound": "DNS Resolver · A and AAAA overrides, aliases, plain and TLS forwards and disabled network ACLs. Optional internal listeners, outbound interfaces, DNSSEC, static registration, automatic host suppression, hardening, local zone policy, TTL and message and RRset cache sizes. Verify memory limits, upstream trust, automatic ACLs and wildcard records.",
+  "unbound": "DNS Resolver · A and AAAA overrides, aliases, plain and TLS forwards and disabled network ACLs. Optional internal listeners, outbound interfaces, DNSSEC, static registration, automatic host suppression, hardening, local zone policy, TTL, message and RRset cache sizes, stale replies and selected custom server directives. Verify memory limits, upstream trust, automatic ACLs and wildcard records.",
   "dhcpd": "DHCP Server · IPv4 reservations, pools, leases, DNS, gateway, NTP and boot settings. Dnsmasq can replace one plain pool. Kea supports client IDs, host and subnet options, optional numbered options and splitting ranges around fixed addresses. Optional static ARP pins individual MAC reservations. Review restricted pools, existing client ID policy and bindings.",
   "dhcpdv6": "DHCPv6 Server · Kea DUID reservations, matching /64 suffixes, address and delegated pools, optional fixed-address exclusions, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources.",
   "dyndnses": "Dynamic DNS · Disabled os-ddclient accounts for 21 service identifiers, normalized hostnames, zones, interfaces, wildcard, TTL and optional credentials. Optional IPv6 detection via ipify for ten providers. Review provider support, record types, tokens, account permissions and address detection before activation.",
@@ -1534,7 +1535,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     const general={},advanced={},keys=[];
     const settings=[
       ['disable_auto_added_host_entries',general,'noregrecords'],['dnssec',general],['regdhcpstatic',general],['hideidentity',advanced],['hideversion',advanced],
-      ['prefetch',advanced],['prefetchkey',advanced],['dnssecstripped',advanced],['aggressivensec',advanced],
+      ['dnsrecordcache',advanced,'serveexpired'],['prefetch',advanced],['prefetchkey',advanced],['dnssecstripped',advanced],['aggressivensec',advanced],
       ['qname-minimisation-strict',advanced,'qnameminstrict']
     ];
     for(const [key,bucket,field=key] of settings){
@@ -1572,6 +1573,45 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       for(const [key,value] of Object.entries(data)) ensure(ensure(modelNode,group),key).textContent=value;
     }
     return [keys.length+' settings · check local DNS, lease registration and DNSSEC validation',keys.join(' ')];
+  });
+  if(opts.resolverCustom) record('unbound > custom_options','Unbound server directives',n=>{
+    const target=model(op,'unboundplus');
+    check(target&&flag(n.parentElement,'enable')==='1'&&!n.childElementCount&&
+      children(n.parentElement,n.nodeName).length===1,'requires one active resolver configuration');
+    const raw=n.textContent.replace(/\s/g,'');
+    check(raw.length<=32768&&/^[a-zA-Z0-9+/]+={0,2}$/.test(raw),'invalid or oversized resolver settings');
+    let contents;
+    try{contents=atob(raw)}catch{throw Error('invalid resolver settings encoding')}
+    check(/^[\x20-\x7e\t\r\n]+$/.test(contents),'resolver directives must be plain ASCII');
+    const options={
+      'serve-expired':['serveexpired'],'serve-expired-ttl':['serveexpiredttl',604800],
+      'serve-expired-reply-ttl':['serveexpiredreplyttl',86400],
+      'serve-expired-client-timeout':['serveexpiredclienttimeout',60000],
+      'serve-expired-ttl-reset':['serveexpiredttlreset'],
+      'cache-max-negative-ttl':['cachemaxnegativettl',604800],
+      'discard-timeout':['discardtimeout',60000],
+      'extended-statistics':['extendedstatistics'],'harden-below-nxdomain':['belownxdomain']
+    };
+    const lines=contents.split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith('#'));
+    check(lines.shift()==='server:'&&lines.length,'requires an explicit Unbound server block');
+    const fields={},old=child(target,'advanced');
+    for(const line of lines){
+      const pair=line.match(/^([a-z-]+):\s*(yes|no|[0-9]+)$/);
+      check(pair&&Object.hasOwn(options,pair[1]),'unsupported resolver directive, review the entire custom block');
+      const [field,max]=options[pair[1]],value=pair[2];
+      check(!Object.hasOwn(fields,field)&&(max?positive(value,max):['yes','no'].includes(value)),'duplicate or invalid resolver directive');
+      if(field==='belownxdomain') check(value==='yes','disabling hardening requires manual configuration');
+      const data=max?value:value==='yes'?'1':'0';
+      check(!max||!get(old,field)||get(old,field)===data,'preserving existing resolver timing overrides');
+      fields[field]=data;
+    }
+    const expired=fields.serveexpired??get(old,'serveexpired');
+    check(!Object.keys(fields).some(k=>k.startsWith('serveexpired')&&k!=='serveexpired')||expired==='1',
+      'expired response settings require serving expired records');
+    check(fields.serveexpired!=='0'||flag(n.parentElement,'dnsrecordcache')!=='1','conflicting expired response settings');
+    for(const [k,v] of Object.entries(fields)) ensure(ensure(target,'advanced'),k).textContent=v;
+    used.add(n);
+    return [Object.keys(fields).length+' selected settings · check cache behavior and load',''];
   });
   for(const service of ['unbound','dnsmasq']){
     record(service+' > hosts',service+' override',n=>{
