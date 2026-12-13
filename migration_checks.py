@@ -501,3 +501,39 @@ def check_tunnels(migrate):
     occupied=base.replace('</interfaces>','<opt3><if>em4</if></opt3></interfaces>')
     assert ET.fromstring(migrate(TUNNELS,occupied,**opts)['output']).find('gifs/gif') is None
     return result['output']
+
+
+def check_ddns(migrate):
+    target=BASE.replace('<OPNsense>','<OPNsense><DynDNS version="1.5.1"/>')
+    names={'dyndns':'dyndns2','ovh-dynhost':'ovh','noip-free':'noip','gandi-livedns':'gandi',
+           'zoneedit':'zoneedit1','dnsomatic':'dns-o-matic','he-net-tunnelbroker':'he-net-tunnel',
+           'easydns':'easydns','godaddy':'godaddy','he-net':'he-net','loopia':'loopia',
+           'namecheap':'namecheap','porkbun':'porkbun','spdyn':'spdyn','strato':'strato'}
+
+    def make(*providers):
+        rows=''.join(f"""<dyndns><type>{p}</type><interface>wan</interface><host>VPN.Example.ORG.</host>
+          <domainname>example.org</domainname><ttl>360</ttl><username>lab</username>
+          <password>cHJpdmF0ZQ==</password></dyndns>""" for p in providers)
+        return '<pfsense><dyndnses>'+rows+'</dyndnses></pfsense>'
+
+    sample=migrate(make(*names),target)
+    assert not sample['skipped'],sample['skipped']
+    accounts=ET.fromstring(sample['output']).findall('.//accounts/account')
+    assert [a.findtext('service') for a in accounts]==list(names.values())
+    assert all(a.findtext('hostnames')=='vpn.example.org' and a.findtext('enabled')=='0' for a in accounts)
+    assert 'private' not in sample['output'] and 'cHJpdmF0ZQ==' not in str(sample)
+    for order in [('noip','noip-v6'),('noip-v6','noip')]:
+        pair=migrate(make(*order),target,ddnsV6=True)
+        assert not pair['skipped'],pair['skipped']
+        grouped=ET.fromstring(pair['output']).findall('.//accounts/account')
+        assert len(grouped)==2 and sum(a.findtext('checkip')=='web_ipify-ipv6' for a in grouped)==1
+        duplicate=migrate(make(*order),pair['output'],ddnsV6=True)
+        assert not duplicate['added'] and duplicate['skipped']
+    for provider in ('cloudflare-v6','porkbun-v6','digitalocean-v6','easydns-v6','freedns-v6',
+                     'gandi-livedns-v6','godaddy-v6','he-net-v6','noip-free-v6','spdyn-v6'):
+        assert migrate(make(provider),target)['skipped']
+        assert not migrate(make(provider),target,ddnsV6=True)['skipped']
+    assert migrate(make('custom-v6'),target,ddnsV6=True)['skipped']
+    extra=migrate(make('digitalocean-v6'),sample['output'],ddnsV6=True)
+    assert not extra['skipped']
+    return extra['output']

@@ -107,3 +107,7 @@ After boot, the resolver guest answered the two expected test records through Un
 ## GRE and GIF devices
 
 The tunnel fixture passed all 36 in-memory checks on OPNsense 26.7, including the GRE, GIF and Neighbor models. The fixture included new OPT assignments, IPv4 over GRE, IPv6 over GIF and disabled rules for protocol numbers 4 and 41. Browser tests reject occupied assignments, duplicate devices, invalid addresses, mixed inner families and unsupported flags.
+
+## Dynamic DNS account tests
+
+Browser tests exercised 15 provider names and aliases, ten IPv6 variants, two orders of mixed address families for one hostname, ambiguous duplicates and credential exclusions. The plugin [model](https://github.com/opnsense/plugins/tree/master/dns/ddclient/src/opnsense/mvc/app/models/OPNsense/DynDNS) and [address checks](https://github.com/opnsense/plugins/blob/master/dns/ddclient/src/opnsense/scripts/ddclient/lib/address.py) describe the service fields and check methods. The lab did not install this plugin or send any external update.

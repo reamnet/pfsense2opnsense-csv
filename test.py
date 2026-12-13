@@ -21,8 +21,11 @@ with sync_playwright() as pw:
     page = browser.new_page()
     server = ThreadingHTTPServer(('127.0.0.1', 0), SimpleHTTPRequestHandler)
     Thread(target=server.serve_forever, daemon=True).start()
-    page.set_default_timeout(3000)
+    errors=[]
+    page.on('pageerror',lambda error: errors.append(str(error)))
+    page.set_default_timeout(5000)
     page.goto(f'http://127.0.0.1:{server.server_port}/')
+    assert not errors, errors
     page.click('#sample')
     page.click('#convert')
     with page.expect_download() as event:

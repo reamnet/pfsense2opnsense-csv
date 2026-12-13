@@ -110,6 +110,12 @@ Install and initialize destination plugins, leave them disabled and export a fre
 | Remote syslog | Confirm the application list on each disabled destination. Some pfSense categories span several programs. System and authentication selections require manual filters unless all logs are selected. Review source address, severity and facilities. |
 | Local accounts | Imported users remain disabled and keep valid expiration dates in MM/DD/YYYY format. Recreate access credentials and privileges separately. Web administration can optionally adopt a shorter session timeout of 5–240 minutes. |
 
+### Dynamic DNS
+
+Install the compatible plugin before exporting the target XML. The converter creates disabled accounts and keeps the existing service state. Its provider mapping covers ChangeIP, Cloudflare, DigitalOcean, DNS-O-Matic, DuckDNS, DynDNS2, Dynu, easyDNS, FreeDNS, Gandi, GoDaddy, HE.net DNS, HE.net Tunnel Broker, Loopia, Namecheap, No-IP, OVH, Porkbun, SPDYN, STRATO and ZoneEdit. The installed backend determines which providers and options can run. Check credentials, required zones, API token format, wildcard handling and TTL. Raw credentials require the service secrets option. A disabled account still contains any imported secrets.
+
+For pfSense provider names ending in `-v6`, the separate IPv6 option sets `web_ipify-ipv6` for Cloudflare, DigitalOcean, easyDNS, FreeDNS, Gandi, GoDaddy, HE.net DNS, No-IP, Porkbun and SPDYN. If enabled later on the router, the account checks its public address using HTTPS at api6.ipify.org. The conversion itself stays offline. Verify the provider supports AAAA updates and that the source interface has the intended public address. A and AAAA accounts may share a hostname. Unknown address families and duplicate updates need review. Custom update URLs and scripts are excluded.
+
 ### Dynamic IPv6
 
 Select network changes and dynamic IPv6 together to transfer WAN DHCPv6 or SLAAC. A pfSense delegation size of `8` represents a /56. The converter checks each tracked prefix ID against that size, including existing OPNsense assignments, and maps tracking to identity association. Conflicting requests skip the group of dynamic IPv6 changes. Check ISP authentication, DUID, custom client options, router advertisements and which service is responsible for each subnet. Sending advertisements is a separate step. Static reservations with suffixes require the same static /64 on both sides.

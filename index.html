@@ -121,6 +121,7 @@ summary{cursor:pointer;font-weight:600}
 <label>Optional port map for unused LAGG members and VLAN trunks<br><input id="physical" type="text" autocomplete="off" placeholder="igb2=igc2, igb3=igc3"></label>
 <p>Use source=destination pairs for verified spare ports. The app cannot detect hardware or network loops.</p>
 </fieldset><fieldset><legend>System and trust</legend>
+<label><input type="checkbox" id="ddnsV6"> Stage IPv6 Dynamic DNS accounts using ipify over HTTPS for address detection when enabled (requires os-ddclient)</label>
 <label><input type="checkbox" id="pluginSettings"> Stage LLDP, Zabbix agent and Net-SNMP settings on installed, disabled plugins</label>
 <label><input type="checkbox" id="dashboard"> Set the root dashboard if empty</label>
 <label><input type="checkbox" id="guiTimeout"> Apply a shorter web administration session timeout (5 to 240 minutes)</label>
@@ -380,7 +381,7 @@ const checklist={
   "unbound": "DNS Resolver · A and AAAA overrides, aliases, plain and TLS forwards and disabled network ACLs. Optional internal listeners, outbound interfaces, DNSSEC, static registration, automatic host suppression, hardening, local zone policy, TTL and message and RRset cache sizes. Verify memory limits, upstream trust, automatic ACLs and wildcard records.",
   "dhcpd": "DHCP Server · IPv4 reservations, pools, leases, DNS, gateway, NTP and boot settings. Dnsmasq can replace one plain pool. Kea supports client IDs, host and subnet options, optional numbered options and splitting ranges around fixed addresses. Optional static ARP pins individual MAC reservations. Review restricted pools, existing client ID policy and bindings.",
   "dhcpdv6": "DHCPv6 Server · Kea DUID reservations, matching /64 suffixes, address and delegated pools, optional fixed-address exclusions, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources.",
-  "dyndnses": "Dynamic DNS · Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. Check provider authentication, API tokens and address detection.",
+  "dyndnses": "Dynamic DNS · Disabled os-ddclient accounts for 21 service identifiers, normalized hostnames, zones, interfaces, wildcard, TTL and optional credentials. Optional IPv6 detection via ipify for ten providers. Review provider support, record types, tokens, account permissions and address detection before activation.",
   "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, firewall self, named ICMP and ICMPv6 types, IP-in-IP, IPv6 encapsulation, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, verified gateway references, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
   "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN private and bogon blocks, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
   "ipsec": "IPsec · Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP.",
@@ -1611,15 +1612,29 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       return [description+' · disabled','weight name'];
     });
   }
+  const newDdns=new Set();
   record('dyndnses > dyndns','Dynamic DNS',n=>{
     const ddns=model(op,'DynDNS');
-    const service=get(n,'type')==='dyndns'?'dyndns2':get(n,'type');
-    check(['cloudflare','duckdns','dyndns2','freedns','noip','ovh','dynu','digitalocean','changeip'].includes(service),'review provider support in os-ddclient');
-    const zone=get(n,'domainname'),host=get(n,'host');
-    const hostnames=zone&&['@','@.',''].includes(host)?zone:zone&&host!==zone&&!host.endsWith('.'+zone)?host+'.'+zone:host;
+    const provider=get(n,'type'),v6=provider.endsWith('-v6');
+    const type=v6?provider.slice(0,-3):provider;
+    const names=new Map([['dyndns','dyndns2'],['ovh-dynhost','ovh'],['noip-free','noip'],['gandi-livedns','gandi'],
+      ['zoneedit','zoneedit1'],['dnsomatic','dns-o-matic'],['he-net-tunnelbroker','he-net-tunnel']]);
+    const service=names.get(type)||type;
+    check(['cloudflare','duckdns','dyndns2','freedns','noip','ovh','dynu','digitalocean','changeip','easydns','gandi',
+      'godaddy','he-net','he-net-tunnel','loopia','namecheap','porkbun','spdyn','strato','zoneedit1','dns-o-matic'].includes(service),
+      'review provider support in os-ddclient');
+    if(v6){
+      requireOpt('ddnsV6','IPv6 Dynamic DNS with external address detection');
+      check(['cloudflare','digitalocean','easydns','freedns','gandi','godaddy','he-net','noip','porkbun','spdyn'].includes(service)&&
+        get(n,'interface')&&flag(n,'curl_ipresolve_v4')!=='1',
+        'verify IPv6 provider, check method and interface manually');
+    }
+    const zone=get(n,'domainname').toLowerCase().replace(/\.$/,''),host=get(n,'host').toLowerCase().replace(/\.$/,'');
+    const hostnames=zone&&['@',''].includes(host)?zone:zone&&host!==zone&&!host.endsWith('.'+zone)?host+'.'+zone:host;
     const id=get(n,'interface');
     check(domain(hostnames)&&(!zone||domain(zone))&&(!id||device(id)),'verify domain or interface');
     const data={enabled:'0',service,hostnames,zone,interface:id,description:get(n,'descr'),force_ssl:'1',wildcard:flag(n,'wildcard')};
+    if(v6) data.checkip='web_ipify-ipv6';
     const keys=['type','domainname','host','interface','descr','wildcard'];
     if(positive(get(n,'ttl'),604800)){
       data.ttl=get(n,'ttl');
@@ -1634,8 +1649,18 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       check(/^[a-z0-9.@_:+%-]*$/i.test(data.username)&&data.password&&!/[\x00-\x1f]/.test(data.password),'unsupported provider credentials');
       keys.push('username','password');
     }
-    insert(ddns,'account',data,['service','hostnames'],'accounts');
-    return [hostnames+' · disabled, '+(data.password?'verify provider authentication':'supply provider credentials'),keys.join(' ')];
+    // The same name may have separate A and AAAA updates. Treat unspecified checks conservatively.
+    const prior=children(child(ddns,'accounts'),'account');
+    for(const row of prior){
+      if(get(row,'service')!==service||!get(row,'hostnames').toLowerCase().split(',').map(v=>v.trim()).includes(hostnames)) continue;
+      const checkip=get(row,'checkip');
+      const wasV6=checkip==='if6'||checkip.endsWith('-ipv6');
+      const wasV4=checkip==='web_dyndns'||checkip.endsWith('-ipv4')||!checkip&&newDdns.has(row);
+      check(v6?wasV4:wasV6,'existing or ambiguous Dynamic DNS address family');
+    }
+    check(ddns,'missing destination model or plugin');
+    newDdns.add(append(ensure(ddns,'accounts'),'account',data));
+    return [hostnames+(v6?' · IPv6 via ipify':'')+' · disabled, '+(data.password?'verify provider authentication':'supply provider credentials'),keys.join(' ')];
   });
   // Only migrate scoped settings into installed, disabled plugin models.
   function pluginInput(n){
