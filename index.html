@@ -350,6 +350,25 @@ function networkAddress(ip,bits){
   const hex=((ip6(ip)>>shift)<<shift).toString(16).padStart(32,'0');
   return new URL('http://['+hex.match(/.{4}/g).join(':')+']/').hostname.slice(1,-1);
 }
+// Merge address ranges in each family separately, including split default routes.
+function coversAddressFamily(routes){
+  const ranges=new Map([[32,[]],[128,[]]]);
+  for(const route of routes){
+    const [address,bits]=route.split('/'),width=ipv4(address)?32:128;
+    const start=width===32?BigInt(numeric(address)):ip6(address);
+    ranges.get(width).push([start,start+(1n<<BigInt(width-bits))]);
+  }
+  for(const [width,entries] of ranges){
+    entries.sort(([a],[b])=>a===b?0:a<b?-1:1);
+    let end=0n;
+    for(const [start,stop] of entries){
+      if(start>end) break;
+      if(stop>end) end=stop;
+    }
+    if(end===(1n<<BigInt(width))) return true;
+  }
+  return false;
+}
 function validMember(type,s){
   if(type==='mac') return /^([a-f0-9]{2}:){5}[a-f0-9]{2}$/i.test(s);
   if(type==='host') return isIP(s) || (s.includes('.') && /[a-z]/i.test(s) && s.length<=253 && s.split('.').every(label));
@@ -691,7 +710,9 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     if(id&&opts.assignWG&&/^opt[1-9]\d*$/.test(id)&&!child(interfaces,id)){
       const dest=append(interfaces,id);
       append(dest,'if').textContent='wg'+get(server,'instance');
-      append(dest,'descr').textContent=get(child(child(src,'interfaces'),id),'descr')||name;
+      const label=get(child(child(src,'interfaces'),id),'descr');
+      append(dest,'descr').textContent=label||get(tunnel,'descr')||name;
+      if(!label) mark(tunnel,'descr');
       if(active) append(dest,'enable').textContent='1';
       wgInterfaces.add(id);
       mark(child(child(src,'interfaces'),id),'descr');
@@ -702,6 +723,8 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     const index=added.findIndex(s=>s.startsWith('WireGuard tunnel #')&&s.includes(' · '+name+' → '));
     if(index>=0) added[index]+=' · '+state+' · '+routes+assignment;
   }
+  check(!coversAddressFamily(plannedRoutes.keys()),
+    'Automatic WireGuard routes together cover an entire address family, effectively replacing the default route. Leave automatic routes off and review policy routing.');
   const parents=new Map();
   record('system > timeservers','Time servers',n=>{
     requireOpt('identity','system identity');

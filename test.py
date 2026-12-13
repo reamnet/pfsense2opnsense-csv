@@ -346,6 +346,19 @@ with sync_playwright() as pw:
         assert root.findtext('interfaces/opt1/if')=='wg0' and root.find('interfaces/opt1/ipaddr') is None
         for field,expected in [('psk',psk),('serveraddress','vpn.example.org'),('serverport','51000'),('keepalive','25')]:
             assert peer.findtext(field)==expected
+    def with_routes(*prefixes):
+        rows=''.join(f'<row><address>{a}</address><mask>{bits}</mask></row>'
+                     for a,bits in (item.split('/') for item in prefixes))
+        return assigned.replace('<row><address>10.1.0.2</address><mask>32</mask></row>',rows)
+    split4=with_routes('128.0.0.0/1','0.0.0.0/1')
+    split6=with_routes('c000::/2','::/1','8000::/2')
+    assert ET.fromstring(migrate(split4,wg_target,keys=True)['output']).findtext('.//server/disableroutes')=='1'
+    # A gap remains in both families, even with overlapping subnets and a high IPv6 host.
+    part=with_routes('::/1','8000::/2','ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128',
+                     '128.0.0.0/1','128.0.0.0/2','0.0.0.0/2')
+    assert ET.fromstring(migrate(part,wg_target,keys=True,wgRoutes=True)['output']).findtext('.//server/disableroutes')=='0'
+    named=assigned.replace('<name>tun_wg0','<descr>Office VPN</descr><name>tun_wg0')
+    assert ET.fromstring(migrate(named,wg_target,keys=True,assignWG=True)['output']).findtext('interfaces/opt1/descr')=='Office VPN'
     hop_src = assigned.replace('10.1.0.2</address>', '10.66.0.2</address>').replace(
         '</opt1>', '<gateway>PeerNext</gateway></opt1>').replace('</pfsense>', """<gateways>
         <gateway_item><name>PeerNext</name><gateway>10.66.0.2</gateway><interface>opt1</interface></gateway_item>
@@ -370,6 +383,7 @@ with sync_playwright() as pw:
     assert psk not in str(migrate(assigned,wg_target))
     for corrupt,reason in [
         (assigned.replace('10.1.0.2</address><mask>32','0.0.0.0</address><mask>0'),'default route'),
+        (split4,'default route'),(split6,'default route'),
         (assigned.replace(psk,'bad-key'),'all peers mapped')
     ]:
         try:
