@@ -391,7 +391,7 @@ def check_translation(migrate):
         assert unchanged['skipped'] and ET.fromstring(unchanged['output']).findtext('nat/outbound/mode')=='automatic'
     for token,replacement in [('192.0.2.16','192.0.2.17'),('192.0.2.16','2001:db8::1'),
                               ('<target>192.0.2.16','<eimnat/><target>192.0.2.16'),
-                              ('<target>192.0.2.16','<poolopts>random</poolopts><target>192.0.2.16')]:
+                              ('<target>192.0.2.16','<poolopts>unknown</poolopts><target>192.0.2.16')]:
         invalid=migrate(TRANSLATION.replace(token,replacement),base,**opts)
         assert invalid['skipped'] and len(ET.fromstring(invalid['output']).findall('.//snatrules/rule'))==3
     # A partial duplicate must leave the pair untouched.
@@ -586,4 +586,35 @@ def check_wan_identity(migrate):
     assert settings(migrate(WAN_IDENTITY.replace('>12<','>256<'),base,**opts)).find('dhcp6_duid') is None
     off=WAN_IDENTITY.replace('>on<','>off<')
     assert settings(migrate(off,base,**opts)).find('disablesegmentationoffloading') is None
+    return result['output']
+
+
+NAT_ALGORITHMS = TRANSLATION.replace('<target>192.0.2.16', '<poolopts>source-hash</poolopts>'
+    '<source_hash_key>0x0123456789abcdef0123456789abcdef</source_hash_key><target>192.0.2.16').replace(
+    '<target>2001:db8:78::', '<poolopts>random sticky-address</poolopts><target>2001:db8:78::')
+
+
+def check_nat_algorithms(migrate):
+    base=BASE.replace('<nat/>','<nat><outbound><mode>hybrid</mode></outbound></nat>')
+    def rules(result):
+        return ET.fromstring(result['output']).findall('.//snatrules/rule')
+    key='0x0123456789abcdef0123456789abcdef'
+    result=migrate(NAT_ALGORITHMS,base,natKeys=True)
+    assert not result['skipped'],result['skipped']
+    entries=rules(result)
+    assert entries[-1].findtext('poolopts_sourcehashkey')==key
+    assert entries[-2].findtext('poolopts')=='random sticky-address'
+    assert all(r.findtext('enabled')=='0' for r in entries)
+    assert key not in str({k:v for k,v in result.items() if k!='output'})
+    protected=migrate(NAT_ALGORITHMS,base)
+    assert key not in str(protected) and len(rules(protected))==3 and protected['skipped']
+    for orig,repl in [(key,'0xAB'),('source-hash','random'),('>28<','>32<'),(key,'0X'+key[2:])]:
+        bad=migrate(NAT_ALGORITHMS.replace(orig,repl),base,natKeys=True)
+        assert len(rules(bad))==3 and bad['skipped']
+    for algorithm in ['round-robin','round-robin sticky-address','bitmask','source-hash','random','random sticky-address']:
+        src=TRANSLATION.replace('<target>192.0.2.16',f'<poolopts>{algorithm}</poolopts><target>192.0.2.16')
+        assert rules(migrate(src,base))[-1].findtext('poolopts')==algorithm
+        alias=src.replace('192.0.2.16</target><target_subnet>28</target_subnet>','LabPool</target>').replace(
+            '<nat>','<aliases><alias><name>LabPool</name><type>host</type><address>192.0.2.16 192.0.2.17</address></alias></aliases><nat>')
+        assert len(rules(migrate(alias,base)))==(4 if algorithm.startswith('round-robin') else 3)
     return result['output']

@@ -87,6 +87,10 @@ For an explicit dual-stack outbound rule with interface addresses, check both di
 - One-way floating match rules can become disabled IPFW traffic shaper classifiers when they name one converted limiter or queue. Use a single interface and direction with literal addresses and ports. For TCP and UDP, at least one literal address or network must establish the IP family. Check the pre- or post-NAT addresses, DSCP and order. These classifiers do not grant firewall access.
 - Captive portal zones can select the local database and a multiple-session or last-login policy. Portal users, privileges and login pages require a separate review. Confirm the authentication backend and test who can connect before enabling the zone.
 
+### Outbound NAT pool algorithms
+
+Portshift stages subnet translations with round-robin, random, either of their sticky variants, bitmask or source-hash. Host aliases support only the two round-robin variants. The [pfSense editor](https://github.com/pfsense/pfsense/blob/master/src/usr/local/pfSense/include/www/firewall_nat_out.inc) stores explicit source-hash keys as 32 hexadecimal digits after `0x`. Select **Include explicit outbound NAT source-hash keys** to copy those values to the [OPNsense filter model](https://github.com/opnsense/core/blob/26.7/src/opnsense/mvc/app/models/OPNsense/Firewall/Filter.xml). Without that choice the converter skips the keyed rule. A missing source key can produce a different address selection on the new router. Rules start disabled. Check address ownership, pool distribution and return routing before cutover.
+
 ### High availability
 
 **Unicast pfsync sends firewall state in cleartext and activates on restore.** Use this option only with two isolated, trusted OPNsense peers and a dedicated physical OPT link. Do not use the public WAN or a shared client network. Choose network changes and state synchronization together. Adding a CARP address requires its own separate option.
