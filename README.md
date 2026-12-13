@@ -113,11 +113,17 @@ Portshift stages subnet translations with round-robin, random, either of their s
 
 The [pfSense alias editor](https://github.com/pfsense/pfsense/blob/master/src/usr/local/www/firewall_aliases_edit.php) stores URL tables under `url` and can store URL imports under `aliasurl`. Portshift uses a single explicit HTTPS source when present and supports the older `address` layout. Downloaded IP snapshots stay out of the URL field. Feeds start disabled. Verify the URL, refresh schedule and downloaded data before relying on a rule.
 
+### pfBlockerNG IP lists
+
+Select the IP list option to stage IPv4 or IPv6 custom addresses and aligned networks. Enabled Auto HTTPS feeds need a daily or weekly refresh. Combined sources become a disabled network group with separate disabled member aliases. The [package](https://github.com/pfsense/FreeBSD-ports/blob/devel/net/pfSense-pkg-pfBlockerNG/files/usr/local/pkg/pfblockerng/pfblockerng.inc) generates local URL table placeholders. These can appear as skipped aliases even when the named package list converts successfully.
+
+Check each member, update schedule and remote file format. Recreate suppression, aggregation, GeoIP, automatic firewall actions and rule references. Disabled aliases alone do not filter traffic.
+
 ### pfBlockerNG DNSBL
 
 Select the DNSBL option with an initialized Unbound backup. Portshift translates each eligible [pfSense Unbound group](https://github.com/pfsense/FreeBSD-ports/blob/devel/net/pfSense-pkg-pfBlockerNG/files/usr/local/www/pfblockerng/pfblockerng_category_edit.php) into a disabled [Unbound blocklist](https://github.com/opnsense/core/blob/26.7/src/opnsense/service/templates/OPNsense/Unbound/core/blocklists.conf). It reads plain domains from custom entries and copies enabled Auto feeds with simple HTTPS paths. The browser never retrieves the feeds. Paths may contain sensitive identifiers and are included in the restore.
 
-Simple suppression domains become anchored exceptions. A leading dot includes subdomains. Check exceptions on **every** policy, especially existing policies. An unrecognized entry skips the group. Review network scope, feed format, refresh schedule, logging, sinkhole responses and wildcard behavior before enabling. Rebuild TLD, SafeSearch, regex and other package-specific policies manually.
+Simple suppression domains become anchored exceptions. A leading dot includes subdomains. Check exceptions on **every** policy, especially existing policies. An unrecognized entry skips the group. Review network scope, feed format, refresh schedule, logging, sinkhole responses and wildcard behavior before enabling. Rebuild TLD, SafeSearch, regex and other package-specific policies manually. After enabling a reviewed policy on a lab router, update the blocklists and test both blocked names and exceptions. Restart Unbound if changes have not loaded. The first query on the isolated 26.7 test image returned SERVFAIL before a restart.
 
 ### HAProxy
 

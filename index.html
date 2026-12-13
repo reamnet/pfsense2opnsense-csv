@@ -93,6 +93,7 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="useUnbound"> Send Dnsmasq host overrides to Unbound</label>
 <label><input type="checkbox" id="dnsBindings"> Apply explicit Unbound LAN listeners and outbound interfaces (requires network changes)</label>
 <label><input type="checkbox" id="forwarderSettings"> Apply Dnsmasq DNS forwarding and registration settings on matching listeners (requires network changes)</label>
+<label><input type="checkbox" id="pfLists"> Stage pfBlockerNG IPv4 and IPv6 lists as disabled firewall aliases</label>
 <label><input type="checkbox" id="dnsbl"> Stage pfBlockerNG DNSBL domains and HTTPS feed URLs as disabled Unbound policies</label>
 <label><input type="checkbox" id="resolverCustom"> Translate selected Unbound server cache and statistics directives (no raw configuration)</label>
 <label><input type="checkbox" id="resolverMemory"> Copy Unbound message and RRset cache sizes (check available memory)</label>
@@ -421,7 +422,7 @@ const checklist={
   "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
   "nat": "NAT · Disabled IPv4 and IPv6 forwards, ranges, GRE, ESP and ICMP, no-redirect exclusions, embedded pass and matching linked pass rules. On verified 26.7.4+ targets outbound NAT supports subnet pools with round-robin, random, sticky, bitmask or source-hash selection, round-robin host aliases, tags, inferred IPv6 and explicit dual-stack rules. Optional hybrid mode on a clean target. Subnet 1:1 and IPv6 prefix translation. Review order, automatic rules, overlapping aliases, reflection, pool behavior and endpoint-independent translation.",
   "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Local Database servers, certificate depth, selected username checks, dynamic peer flags and ToS. Optional TLS keys and passwords. Rebuild external authentication and review local users, default overrides, custom directives, key directions and shared-key designs.",
-  "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, disabled full tunnels with a verified WAN path, automatic routes or one on-link or explicitly nonlocal policy next hop and validated activation. Disabled pfBlockerNG DNSBL domains, HTTPS feeds and simple exceptions in Unbound. Disabled HAProxy HTTP or TCP listeners, pools, static IPv4 servers and basic checks. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
+  "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, disabled full tunnels with a verified WAN path, automatic routes or one on-link or explicitly nonlocal policy next hop and validated activation. Disabled pfBlockerNG IPv4 and IPv6 list aliases and DNSBL domains, HTTPS feeds and simple exceptions in Unbound. Disabled HAProxy HTTP or TCP listeners, pools, static IPv4 servers and basic checks. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
   "cron": "Scheduled Tasks · Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded.",
   "syslog": "Syslog · Disabled UDP destinations with IPv4 or IPv6 literals, names, ports, RFC 3164 or RFC 5424 and application filters for supported categories. Review logging scope, service names, authentication and system categories, binding, facilities and severity levels.",
@@ -1993,6 +1994,42 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       !match[2].split('/').some(x=>x==='.'||x==='..'),'feed needs a plain HTTPS domain and path without credentials or query parameters');
     return url;
   }
+  for(const family of [4,6]) record('installedpackages > pfblockernglistsv'+family+' > config','pfBlockerNG IPv'+family,n=>{
+    requireOpt('pfLists','pfBlockerNG IP lists');
+    const dest=model(firewall,'Alias'),name='pfB_'+get(n,'aliasname')+'_v'+family;
+    check(dest&&children(n,'aliasname').length===1&&/^[a-z0-9_]{1,23}$/i.test(get(n,'aliasname')),
+      'requires an initialized Alias model and a valid group name');
+    check(children(n,'action').length===1&&/^(?:Alias_(?:Native|Deny|Permit|Match)|(?:Deny|Permit|Match)_(?:Inbound|Outbound|Both))$/.test(get(n,'action')),
+      'disabled or unsupported group action');
+    const rows=children(n,'row'),urls=[...new Set(rows.map(pfFeed).filter(Boolean))];
+    const entries=pfListLines(n,'custom').map(s=>{
+      const [ip,bits]=s.split('/');
+      check((family===4?ipv4(ip):ip6(ip)!==null)&&(isIP(s)||cidr(s)),'verify list family and CIDR syntax');
+      const normalized=networkAddress(ip,bits||(family===4?32:128));
+      check(family===4?ip===normalized:ip6(ip)===ip6(normalized),'network contains host bits');
+      return normalized+(bits?'/'+bits:'');
+    });
+    const parts=[];
+    if(entries.length) parts.push({type:'network',content:[...new Set(entries)].join('\n')});
+    if(urls.length){
+      const updatefreq=({EveryDay:'1',Weekly:'7'})[get(n,'cron')];
+      check(typeof updatefreq==='string'&&children(n,'cron').length===1,'feed refresh must be daily or weekly');
+      for(const url of urls) parts.push({type:'urltable',content:url,updatefreq});
+    }
+    check(parts.length,'no supported list entries');
+    const draft=dest.cloneNode(true);
+    function put(id,part){
+      check(id.length<=31,'combined list needs shorter alias names');
+      insert(draft,'alias',{name:id,enabled:'0',counters:'0',description:'pfBlockerNG list, review policy',...part},['name'],'aliases');
+      return id;
+    }
+    if(parts.length===1) put(name,parts[0]);
+    else put(name,{type:'networkgroup',content:parts.map((p,i)=>put(name+'_'+(i+1),p)).join('\n')});
+    dest.replaceWith(draft);
+    for(const row of rows) if(get(row,'url')) mark(row,'url','format','state');
+    return [name+' · disabled · '+entries.length+' entries, '+urls.length+' feeds, rebuild actions and exclusions',
+      'aliasname custom'+(urls.length?' cron':'')];
+  });
   record('installedpackages > pfblockerngdnsbl > config','Unbound DNS blocklist',n=>{
     requireOpt('dnsbl','pfBlockerNG DNSBL policies');
     const resolver=model(op,'unboundplus'),name=get(n,'aliasname');

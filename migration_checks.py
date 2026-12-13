@@ -899,3 +899,32 @@ def check_alias_source(migrate):
         bad=migrate(src.replace(old,new),BASE)
         assert len(bad['added'])==1 and bad['skipped'] and 'SECRET' not in str(bad)
     return result['output']
+
+
+PF_LISTS="""<pfsense><installedpackages><pfblockernglistsv4><config><aliasname>Sample</aliasname>
+<action>Alias_Native</action><cron>Weekly</cron><custom>VFOUR</custom><row><format>auto</format>
+<state>Enabled</state><header>Lab</header><url>https://example.org/net.txt</url></row>
+</config></pfblockernglistsv4><pfblockernglistsv6><config><aliasname>Only</aliasname>
+<action>Deny_Inbound</action><custom>VSIX</custom></config></pfblockernglistsv6></installedpackages></pfsense>""".replace(
+    'VFOUR',pf_encoded('192.0.2.0/24 # Example\n198.51.100.1')).replace('VSIX',pf_encoded('2001:db8::/32'))
+
+
+def check_pf_lists(migrate):
+    def aliases(r):
+        return {x.findtext('name'):x for x in ET.fromstring(r['output']).findall('.//aliases/alias')}
+    result=migrate(PF_LISTS,BASE,pfLists=True)
+    table=aliases(result)
+    assert len(table)==4 and all(x.findtext('enabled')=='0' for x in table.values())
+    assert table['pfB_Sample_v4'].findtext('content').splitlines()==['pfB_Sample_v4_1','pfB_Sample_v4_2']
+    assert table['pfB_Sample_v4_2'].findtext('updatefreq')=='7'
+    assert table['pfB_Only_v6'].findtext('content')=='2001:db8::/32'
+    assert not aliases(migrate(PF_LISTS,BASE))
+    assert not migrate(PF_LISTS,result['output'],pfLists=True)['added']
+    for old,new in [('https:','http:'),('Weekly','Never'),('Enabled','Flex'),('Alias_Native','Disabled'),
+                    ('net.txt','net.txt?SECRET'),('<custom>','<custom>!')]:
+        bad=migrate(PF_LISTS.replace(old,new),BASE,pfLists=True)
+        assert bad['skipped'] and not any('Sample' in n for n in aliases(bad)) and 'SECRET' not in str(bad)
+    for value in ['192.0.2.1','2001:db8::1/64','!2001:db8::1','2001:db8::/129']:
+        bad=migrate(PF_LISTS.replace(pf_encoded('2001:db8::/32'),pf_encoded(value)),BASE,pfLists=True)
+        assert bad['skipped'] and 'pfB_Only_v6' not in aliases(bad)
+    return result['output']
