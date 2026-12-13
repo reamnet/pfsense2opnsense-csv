@@ -359,6 +359,32 @@ with sync_playwright() as pw:
     assert ET.fromstring(migrate(part,wg_target,keys=True,wgRoutes=True)['output']).findtext('.//server/disableroutes')=='0'
     named=assigned.replace('<name>tun_wg0','<descr>Office VPN</descr><name>tun_wg0')
     assert ET.fromstring(migrate(named,wg_target,keys=True,assignWG=True)['output']).findtext('interfaces/opt1/descr')=='Office VPN'
+    full_target=wg_target.replace('<wan><if>em0</if>','<wan><if>em0</if><enable>1</enable><ipaddr>192.0.2.9</ipaddr><subnet>24</subnet>')
+    wg_full=with_routes('0.0.0.0/0','::/0').replace('vpn.example.org','192.0.2.11')
+    stage=dict(keys=True,wgFull=True,wgRoutes=True)
+    staged=migrate(wg_full,full_target,**stage)
+    tree=ET.fromstring(staged['output'])
+    assert tree.findtext('.//server/disableroutes')=='0'
+    assert tree.findtext('.//servers/server/enabled')==tree.findtext('.//clients/client/enabled')=='0'
+    assert tree.findtext('.//wireguard/general/enabled')=='0'
+    assert tree.findtext('.//client/tunneladdress')=='0.0.0.0/0,::/0'
+    pin='<route><enabled>1</enabled><network>198.51.100.2/32</network><gateway>Edge</gateway></route>'
+    dest=ET.fromstring(full_target)
+    dest.find('staticroutes').append(ET.fromstring(pin))
+    dest.find('.//Gateways').append(ET.fromstring('<gateway_item><name>Edge</name><ipprotocol>inet</ipprotocol><interface>wan</interface><gateway>192.0.2.1</gateway><disabled>0</disabled></gateway_item>'))
+    pinned=ET.tostring(dest,encoding='unicode')
+    remote=wg_full.replace('192.0.2.11','198.51.100.2')
+    assert any('WAN host route' in item for item in migrate(remote,pinned,**stage)['added'])
+    for sample,target,extra in [(wg_full,full_target,dict(activateWG=True)),(wg_full,full_target,dict(wgRoutes=False)),
+        (remote,full_target,{}),(remote,pinned.replace('<disabled>0','<disabled>1'),{}),
+        (wg_full,wg_target,{}),(wg_full.replace('192.0.2.11','vpn.example.org'),full_target,{}),
+        (wg_full.replace('192.0.2.11','192.0.2.255'),full_target,{}),(wg_full.replace('192.0.2.11','192.0.2.9'),full_target,{})]:
+        try:
+            migrate(sample,target,**{**stage,**extra})
+        except Exception as exc:
+            assert 'tunnel' in str(exc).lower(),str(exc)
+        else:
+            raise AssertionError('Unsafe wg_full tunnel accepted')
     hop_src = assigned.replace('10.1.0.2</address>', '10.66.0.2</address>').replace(
         '</opt1>', '<gateway>PeerNext</gateway></opt1>').replace('</pfsense>', """<gateways>
         <gateway_item><name>PeerNext</name><gateway>10.66.0.2</gateway><interface>opt1</interface></gateway_item>

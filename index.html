@@ -140,6 +140,7 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="assignWG"> Create missing WireGuard OPT assignments (never replace an assigned port)</label>
 <label><input type="checkbox" id="wgGateway"> Bind a single verified WireGuard next hop to a new OPT assignment (automatic routes must be off)</label>
 <label><input type="checkbox" id="wgRoutes"> Add automatic routes for WireGuard peers when started</label>
+<label><input type="checkbox" id="wgFull"> Stage a disabled full tunnel with automatic routes (one peer, fixed endpoint and verified WAN path, no activation)</label>
 <label><input type="checkbox" id="activateWG"> Start enabled WireGuard tunnels and peers on restore and turn on the service</label>
 <p>Leave WireGuard activation off for review. Enabling a VPN can establish connections as soon as the router starts.</p></fieldset>
 <p>Only import trusted material. Private keys are sensitive and will be readable in the downloaded XML. CA signing keys stay excluded.</p>
@@ -411,7 +412,7 @@ const checklist={
   "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
   "nat": "NAT · Disabled IPv4 and IPv6 forwards, ranges, GRE, ESP and ICMP, no-redirect exclusions, embedded pass and matching linked pass rules. Outbound NAT supports subnet pools with round-robin, random, sticky, bitmask or source-hash selection, round-robin host aliases, tags, inferred IPv6 and explicit dual-stack rules. Optional hybrid mode on a clean target. Subnet 1:1 and IPv6 prefix translation. Review order, automatic rules, overlapping aliases, reflection, pool behavior and endpoint-independent translation.",
   "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Local Database servers, certificate depth, selected username checks, dynamic peer flags and ToS. Optional TLS keys and passwords. Rebuild external authentication and review local users, default overrides, custom directives, key directions and shared-key designs.",
-  "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, automatic routes or a single policy next hop and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
+  "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, disabled full tunnels with a verified WAN path, automatic routes or a single policy next hop and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
   "cron": "Scheduled Tasks · Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded.",
   "syslog": "Syslog · Disabled UDP destinations with IPv4 or IPv6 literals, names, ports, RFC 3164 or RFC 5424 and application filters for supported categories. Review logging scope, service names, authentication and system categories, binding, facilities and severity levels.",
@@ -664,6 +665,19 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       'An enabled tunnel could not be mapped. Import disabled to review the skipped tunnel.');
   }
   const plannedRoutes=new Map();
+  let stagedFull;
+  if(opts.wgFull&&wgTunnels.length){
+    check(opts.wgRoutes&&opts.keys&&!opts.activateWG&&!opts.wgGateway,
+      'Full-tunnel staging needs keys and automatic routes with activation and next-hop binding off.');
+    check(wgTunnels.length===1&&wgPeers.length===1&&wgImported.size===1&&wgLinks.size===1&&
+      wgActive(wgPeers[0])&&get(wgPeers[0],'tun')===get(wgTunnels[0],'name')&&children(child(serverModel,'servers'),'server').length===1,
+      'Full-tunnel staging requires one imported tunnel and one linked peer on an empty WireGuard target.');
+    const peer=wgImported.get(wgPeers[0]);
+    const routes=get(peer,'tunneladdress').split(',');
+    check(routes.every(r=>['0.0.0.0/0','::/0'].includes(r))&&isIP(get(peer,'serveraddress')),
+      'Full-tunnel staging requires only explicit default prefixes and a literal peer endpoint.');
+    stagedFull=peer;
+  }
   for(const tunnel of wgTunnels){
     const name=get(tunnel,'name'),server=wgLinks.get(name);
     if(!server) continue;
@@ -695,7 +709,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       mark(wireguardConfig,'enable');
     }
     if(opts.wgRoutes&&complete){
-      check(!peers.some(n=>get(wgImported.get(n),'tunneladdress').split(',').some(c=>c.endsWith('/0'))),
+      check(stagedFull||!peers.some(n=>get(wgImported.get(n),'tunneladdress').split(',').some(c=>c.endsWith('/0'))),
         'Automatic WireGuard routes would change the default route. Leave them off and set up policy routing manually.');
       for(const n of peers){
         if(!wgActive(n)) continue;
@@ -725,7 +739,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     const index=added.findIndex(s=>s.startsWith('WireGuard tunnel #')&&s.includes(' · '+name+' → '));
     if(index>=0) added[index]+=' · '+state+' · '+routes+assignment;
   }
-  check(!coversAddressFamily(plannedRoutes.keys()),
+  check(stagedFull||!coversAddressFamily(plannedRoutes.keys()),
     'Automatic WireGuard routes together cover an entire address family, effectively replacing the default route. Leave automatic routes off and review policy routing.');
   const parents=new Map();
   record('system > timeservers','Time servers',n=>{
@@ -3358,6 +3372,44 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       used.add(child(n,'destination'));
       return [summary+' · disabled'+(groupRule?' · applies to the entire VPN group, check tunnel membership':''),allowed];
     });
+  }
+  // Inspect the final WAN and route table, including later network changes.
+  if(stagedFull){
+    const endpoint=get(stagedFull,'serveraddress'),v4=ipv4(endpoint),width=v4?32:128;
+    const value=ip=>v4?BigInt(numeric(ip)):ip6(ip);
+    const valid=ip=>v4?ipv4(ip):ip6(ip)!==null;
+    const wan=child(interfaces,'wan'),local=get(wan,v4?'ipaddr':'ipaddrv6'),mask=get(wan,v4?'subnet':'subnetv6');
+    const unicast=ip=>valid(ip)&&(v4?!/^(0|127)\./.test(ip)&&numeric(ip)<0xe0000000:
+      ip6(ip)>1n&&ip6(ip)>>120n!==255n&&ip6(ip)>>118n!==1018n);
+    check(device('wan')&&flag(wan,'enable')==='1'&&unicast(local)&&positive(mask,width-1)&&
+      unicast(endpoint)&&value(local)!==value(endpoint),'A full tunnel needs an enabled static WAN and a distinct unicast endpoint.');
+    const base=value(networkAddress(local,mask));
+    const connected=ip=>unicast(ip)&&value(networkAddress(ip,mask))===base&&
+      (!v4||+mask===31||value(ip)!==base&&value(ip)!==base+(1n<<BigInt(width-mask))-1n);
+    const hostRoutes=children(child(root,'staticroutes'),'route').filter(row=>{
+      const [addr,bits]=get(row,'network').split('/');
+      return valid(addr)&&+bits===width&&value(addr)===value(endpoint);
+    });
+    const via=hostRoutes.length===1&&get(hostRoutes[0],'enabled')==='1'&&get(hostRoutes[0],'gateway');
+    const exits=children(gateways,'gateway_item').filter(g=>via&&get(g,'name')===via&&
+      get(g,'interface')==='wan'&&get(g,'disabled')==='0'&&get(g,'force_down')!=='1'&&
+      connected(get(g,'gateway'))&&value(get(g,'gateway'))!==value(local)&&gatewayMatches(via,endpoint,'wan'));
+    check(connected(endpoint)&&!hostRoutes.length||exits.length===1,
+      'Full tunnel needs a directly connected endpoint or an existing enabled endpoint host route via a static WAN gateway.');
+    check(![...interfaces.children].some(i=>{
+      const addr=get(i,v4?'ipaddr':'ipaddrv6');
+      return valid(addr)&&value(addr)===value(endpoint);
+    })&&!children(child(root,'virtualip'),'vip').some(i=>valid(get(i,'subnet'))&&value(get(i,'subnet'))===value(endpoint)),
+      'WireGuard endpoint conflicts with a local address.');
+    const own=get(wgLinks.values().next().value,'tunneladdress').split(',');
+    const prefixes=get(stagedFull,'tunneladdress').split(',');
+    check(prefixes.every(prefix=>own.some(item=>item.includes(':')===prefix.includes(':')))&&
+      !own.some(item=>{
+        const [ip,bits]=item.split('/');
+        return valid(ip)&&networkAddress(ip,bits)===networkAddress(endpoint,bits);
+      }),'Check tunnel address families and endpoint overlap with the tunnel network.');
+    added.push('Full tunnel · disabled · '+(via?'WAN host route via '+via:'direct WAN endpoint')+
+      ' · verify DNS, endpoint route, LAN access, NAT and return traffic before enabling the peer and tunnel');
   }
 }
 
