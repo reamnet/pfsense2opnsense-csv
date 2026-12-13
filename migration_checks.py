@@ -599,24 +599,31 @@ def check_nat_algorithms(migrate):
     def rules(result):
         return ET.fromstring(result['output']).findall('.//snatrules/rule')
     key='0x0123456789abcdef0123456789abcdef'
-    result=migrate(NAT_ALGORITHMS,base,natKeys=True)
+    original=base
+    base=original.replace('Filter version="1.0.5"','Filter version="1.0.6"')
+    for unsupported in [original,original.replace(' version="1.0.5"',''),original.replace('1.0.5','1.0.bad')]:
+        skipped=migrate(NAT_ALGORITHMS,unsupported,natKeys=True,natPools=True)
+        assert len(rules(skipped))==(2 if '<Filter version=' in unsupported else 0) and key not in str(skipped) and skipped['skipped']
+    unconfirmed=migrate(NAT_ALGORITHMS,base,natKeys=True)
+    assert len(rules(unconfirmed))==2 and key not in str(unconfirmed)
+    result=migrate(NAT_ALGORITHMS,base,natKeys=True,natPools=True)
     assert not result['skipped'],result['skipped']
     entries=rules(result)
     assert entries[-1].findtext('poolopts_sourcehashkey')==key
     assert entries[-2].findtext('poolopts')=='random sticky-address'
     assert all(r.findtext('enabled')=='0' for r in entries)
     assert key not in str({k:v for k,v in result.items() if k!='output'})
-    protected=migrate(NAT_ALGORITHMS,base)
+    protected=migrate(NAT_ALGORITHMS,base,natPools=True)
     assert key not in str(protected) and len(rules(protected))==3 and protected['skipped']
     for orig,repl in [(key,'0xAB'),('source-hash','random'),('>28<','>32<'),(key,'0X'+key[2:])]:
-        bad=migrate(NAT_ALGORITHMS.replace(orig,repl),base,natKeys=True)
+        bad=migrate(NAT_ALGORITHMS.replace(orig,repl),base,natKeys=True,natPools=True)
         assert len(rules(bad))==3 and bad['skipped']
     for algorithm in ['round-robin','round-robin sticky-address','bitmask','source-hash','random','random sticky-address']:
         src=TRANSLATION.replace('<target>192.0.2.16',f'<poolopts>{algorithm}</poolopts><target>192.0.2.16')
-        assert rules(migrate(src,base))[-1].findtext('poolopts')==algorithm
+        assert rules(migrate(src,base,natPools=True))[-1].findtext('poolopts')==algorithm
         alias=src.replace('192.0.2.16</target><target_subnet>28</target_subnet>','LabPool</target>').replace(
             '<nat>','<aliases><alias><name>LabPool</name><type>host</type><address>192.0.2.16 192.0.2.17</address></alias></aliases><nat>')
-        assert len(rules(migrate(alias,base)))==(4 if algorithm.startswith('round-robin') else 3)
+        assert len(rules(migrate(alias,base,natPools=True)))==(4 if algorithm.startswith('round-robin') else 3)
     return result['output']
 
 

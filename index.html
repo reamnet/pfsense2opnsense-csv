@@ -139,6 +139,7 @@ summary{cursor:pointer;font-weight:600}
 </fieldset><fieldset><legend>Private keys and credentials</legend>
 <label><input type="checkbox" id="keys"> Include WireGuard, OpenVPN TLS and certificate private keys</label>
 <label><input type="checkbox" id="credentials"> Include OpenVPN client passwords and IPsec shared secrets in plain text</label>
+<label><input type="checkbox" id="natPools"> I verified outbound NAT pool selection on this target (OPNsense 26.7.4 or newer)</label>
 <label><input type="checkbox" id="natKeys"> Include explicit outbound NAT source-hash keys in the restore</label>
 <label><input type="checkbox" id="serviceSecrets"> Include Dynamic DNS passwords and SNMP read communities in plain text</label>
 </fieldset><fieldset><legend>WireGuard</legend>
@@ -416,7 +417,7 @@ const checklist={
   "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN private and bogon blocks, WAN DHCP with optional client timers, ISP identifiers, requested options, lease rejection, DHCPv4/v6 priority and physical WAN MAC override, or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
   "ipsec": "IPsec · Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP.",
   "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
-  "nat": "NAT · Disabled IPv4 and IPv6 forwards, ranges, GRE, ESP and ICMP, no-redirect exclusions, embedded pass and matching linked pass rules. Outbound NAT supports subnet pools with round-robin, random, sticky, bitmask or source-hash selection, round-robin host aliases, tags, inferred IPv6 and explicit dual-stack rules. Optional hybrid mode on a clean target. Subnet 1:1 and IPv6 prefix translation. Review order, automatic rules, overlapping aliases, reflection, pool behavior and endpoint-independent translation.",
+  "nat": "NAT · Disabled IPv4 and IPv6 forwards, ranges, GRE, ESP and ICMP, no-redirect exclusions, embedded pass and matching linked pass rules. On verified 26.7.4+ targets outbound NAT supports subnet pools with round-robin, random, sticky, bitmask or source-hash selection, round-robin host aliases, tags, inferred IPv6 and explicit dual-stack rules. Optional hybrid mode on a clean target. Subnet 1:1 and IPv6 prefix translation. Review order, automatic rules, overlapping aliases, reflection, pool behavior and endpoint-independent translation.",
   "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Local Database servers, certificate depth, selected username checks, dynamic peer flags and ToS. Optional TLS keys and passwords. Rebuild external authentication and review local users, default overrides, custom directives, key directions and shared-key designs.",
   "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, disabled full tunnels with a verified WAN path, automatic routes or one on-link or explicitly nonlocal policy next hop and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
@@ -3261,6 +3262,11 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
           check(roundRobin||['random','random sticky-address','source-hash','bitmask'].includes(pool),'unknown pool algorithm');
           check(cidr(target)||roundRobin&&aliasTypes.get(target)==='host',
             'pool algorithm requires an aligned subnet or round-robin host alias');
+          // 26.7.3 and 26.7.4 both use Filter 1.0.6. Only the latter defines poolopts.
+          const version=/^1\.(\d+)\.(\d+)$/.exec(filter.getAttribute('version')||'');
+          check(version&&(+version[1]>0||+version[2]>=6),
+            'target filter lacks outbound pool selection, use a fresh OPNsense 26.7.4 or newer backup');
+          requireOpt('natPools','verified outbound NAT pool selection on OPNsense 26.7.4 or newer');
           fields.poolopts=pool;
           keys+=' poolopts';
         }
