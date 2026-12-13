@@ -44,6 +44,13 @@ Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. Th
 - **Unbound settings** can change DNS validation, hardening, registration and cache behavior independently of host publication. Review port, bindings, DNSSEC trust anchors and forwarding separately. Test local and public names, including validation failures, before cutover.
 - **VPNs and trust** require a separate activation review. Check every OpenVPN server and client override together, including block rules and pushed routes. Recreate default overrides manually. Missing or mismatched required revocation lists cause the VPN profile to be skipped. Imported lists are static snapshots. The app checks PEM formatting and references only. Verify signatures, issuer, validity dates and revocations independently, then arrange updates before enabling a VPN. Review IPsec peer detection timers and actions with the other endpoint.
 
+### Static ARP and DNS bindings
+
+- **Static ARP** installs permanent IP-to-MAC mappings at restore. Select network changes and static ARP only for known devices. The app checks that a reservation was imported, that the address is on exactly one active internal subnet and that no known neighbor, gateway or virtual IP conflicts. A replacement network card or randomized MAC can break connectivity. A per-host pin cannot enforce the source network's global static ARP policy.
+- **Unbound listeners** require network changes and an explicit source list containing loopback plus at least one mapped LAN or OPT interface. OPNsense adds loopback automatically. The converter keeps custom destination lists and leaves WAN listeners, strict outgoing mode and wildcard selections for manual review. Verify access from each client network and review interface ACLs.
+- **Unbound memory** is opt-in. The pfSense message cache size is in MiB and its RRset cache is twice that size. For example, 10 becomes `10m` and `20m`. Check available memory before using the larger values. Existing custom sizes are preserved.
+- **Dnsmasq forwarding** requires network changes, matching internal interfaces and a matching DNS port. It preserves the destination's enablement and adds selected flags for upstream order, local names, reverse lookups, static and dynamic registration, DHCP precedence and strict binding. Check DNS and DHCP together, especially when Unbound also runs on the router. Custom options and upstream-only configurations need manual review.
+
 ### Gateways and failover groups
 
 The converter stages new gateways disabled. OPNsense requires enabled gateway members for groups. Choose one of these workflows.

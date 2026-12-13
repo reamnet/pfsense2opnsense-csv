@@ -399,3 +399,66 @@ def check_translation(migrate):
     collision=migrate(TRANSLATION,ET.tostring(root,encoding='unicode'),**opts)
     assert len(ET.fromstring(collision['output']).findall('.//snatrules/rule'))==3
     return result['output']
+
+DNS_SETTINGS = """<pfsense><dnsmasq><enable/><interface>lan</interface><port>53053</port><strict_order/>
+<no_private_reverse/><domain_needed/><regdhcpstatic/><strictbind/>
+<hosts><host>labforward</host><domain>lab.test</domain><ip>192.168.1.54</ip></hosts></dnsmasq>
+<unbound><enable/><active_interface>lo0,lan</active_interface><outgoing_interface>wan</outgoing_interface>
+<msgcachesize>10</msgcachesize><disable_auto_added_host_entries/><hideidentity/>
+<hosts><host>labresolve</host><domain>lab.test</domain><ip>192.168.1.55</ip></hosts></unbound></pfsense>"""
+
+
+def check_dns_settings(migrate):
+    dns='<dnsmasq version="1.0.9"><interface>lan</interface><port>53053</port><enable>1</enable></dnsmasq>'
+    resolver='<unboundplus version="1.0.15"><general><enabled>1</enabled><port>53</port></general></unboundplus>'
+    base=BASE.replace('<nat/>',dns).replace('<unboundplus version="1.0.15"/>',resolver)
+    base=base.replace('<lan>','<lan><enable>1</enable>').replace('<wan>','<wan><enable>1</enable>')
+    opts=dict(network=True,dnsBindings=True,forwarderSettings=True,resolverSettings=True,resolverMemory=True,publishHosts=True)
+    result=migrate(DNS_SETTINGS,base,**opts)
+    assert not result['skipped'],result['skipped']
+    root=ET.fromstring(result['output'])
+    assert root.findtext('.//unboundplus/general/active_interface')=='lan'
+    assert root.findtext('.//unboundplus/general/outgoing_interface')=='wan'
+    assert root.findtext('.//unboundplus/general/noregrecords')=='1'
+    assert root.findtext('.//unboundplus/advanced/msgcachesize')=='10m'
+    assert root.findtext('.//unboundplus/advanced/rrsetcachesize')=='20m'
+    for key in ('strict_order','no_private_reverse','domain_needed','regdhcpstatic','strictbind'):
+        assert root.findtext('dnsmasq/'+key)=='1'
+    for selection in ('wan,lo0','lan','lo0','all','opt3,lo0','lan,lan,lo0'):
+        bad=migrate(DNS_SETTINGS.replace('lo0,lan',selection),base,**opts)
+        assert bad['skipped'] and ET.fromstring(bad['output']).find('.//general/active_interface') is None
+    for change in ('<no_system_dns/>','<custom_options>example</custom_options>'):
+        bad=migrate(DNS_SETTINGS.replace('<strict_order/>','<strict_order/>'+change),base,**opts)
+        assert bad['skipped'] and ET.fromstring(bad['output']).find('dnsmasq/strict_order') is None
+    conflict=migrate(DNS_SETTINGS,base.replace('53053','53'),**opts)
+    assert ET.fromstring(conflict['output']).find('dnsmasq/domain_needed') is None
+    for value in ['0','1024','4m','10.5']:
+        bad=migrate(DNS_SETTINGS.replace('>10<','>'+value+'<'),base,**opts)
+        assert bad['skipped'] and ET.fromstring(bad['output']).find('.//advanced/msgcachesize') is None
+    defaults=ET.fromstring(migrate(DNS_SETTINGS,base)['output'])
+    assert defaults.find('.//general/active_interface') is None and defaults.find('.//advanced/msgcachesize') is None
+    return result['output']
+
+NEIGHBOR = """<pfsense><dhcpd><lan><enable/><staticmap><mac>02:22:33:44:55:66</mac>
+<ipaddr>192.168.1.44</ipaddr><hostname>fixedstation</hostname><arp_table_static_entry/>
+</staticmap></lan></dhcpd></pfsense>"""
+
+
+def check_neighbor(migrate):
+    target=BASE.replace('<nat/>','<dnsmasq version="1.0.9"/>').replace('<lan>','<lan><enable>1</enable>')
+    target=target.replace('<OPNsense>','<OPNsense><Interfaces><neighbors version="1.0.0"/></Interfaces>')
+    opts=dict(network=True,staticNeighbors=True)
+    result=migrate(NEIGHBOR,target,**opts)
+    assert not result['skipped'],result['skipped']
+    root=ET.fromstring(result['output'])
+    assert root.findtext('.//neighbor/ipaddress')=='192.168.1.44'
+    assert root.findtext('.//neighbor/etheraddr')=='02:22:33:44:55:66'
+    assert ET.fromstring(migrate(NEIGHBOR,target,network=True)['output']).find('.//neighbor') is None
+    for ip in ['192.168.1.1','192.168.1.255','10.1.1.1']:
+        bad=migrate(NEIGHBOR.replace('192.168.1.44',ip),target,**opts)
+        assert bad['skipped'] and ET.fromstring(bad['output']).find('.//neighbor') is None
+    occupied=target.replace('<neighbors version="1.0.0"/>','''<neighbors version="1.0.0">
+       <neighbor><etheraddr>02:22:33:44:55:66</etheraddr><ipaddress>192.168.1.22</ipaddress></neighbor></neighbors>''')
+    bad=migrate(NEIGHBOR,occupied,**opts)
+    assert bad['skipped'] and len(ET.fromstring(bad['output']).findall('.//neighbor'))==1
+    return result['output']

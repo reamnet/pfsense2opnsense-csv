@@ -95,3 +95,9 @@ A WireGuard gateway on a disabled OPT assignment failed interface validation. Im
 ## Additional NAT checks
 
 The translation fixture passed all 33 native model checks in memory on OPNsense 26.7. It included a hybrid NAT selection, paired IPv4 and IPv6 rules with tags, static translation pools for each family and a disabled ICMP rule targeting the firewall. Regression checks cover mixed families, unaligned addresses, conflicting dual-stack imports, endpoint-independent NAT, unsupported pool options and targets with existing rules. These tests leave live translation behavior and order for a separate network test.
+
+## DNS settings and static neighbors
+
+The DNS settings fixture passed all 33 checks after restore on a separate OPNsense 26.7 guest. The neighbor fixture passed 34 in-memory checks, including Interfaces Neighbor. Browser checks include changed ports, WAN and wildcard listener rejection, cache sizing, duplicate neighbors, router addresses, broadcast and off-link IPs.
+
+A separate in-memory run checked 21 synthetic merges with the same 33 native models. Eighteen passed all checks. Two combined home network fixtures triggered generated network alias name errors. The routing and interface group fixture triggered missing group members and a reference to a group that was unavailable to the live interface list. The in-memory check does not register new interfaces with the running operating system. Review these combinations after a full restore before relying on them.

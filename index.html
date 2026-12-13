@@ -91,6 +91,9 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="identity"> Replace identity and NTP settings, append system DNS servers</label>
 <label><input type="checkbox" id="network"> Apply static IPv4 and IPv6 or WAN DHCP, add IP aliases and DHCP pools</label>
 <label><input type="checkbox" id="useUnbound"> Send Dnsmasq host overrides to Unbound</label>
+<label><input type="checkbox" id="dnsBindings"> Apply explicit Unbound LAN listeners and outbound interfaces (requires network changes)</label>
+<label><input type="checkbox" id="forwarderSettings"> Apply Dnsmasq DNS forwarding and registration settings on matching listeners (requires network changes)</label>
+<label><input type="checkbox" id="resolverMemory"> Copy Unbound message and RRset cache sizes (check available memory)</label>
 <label><input type="checkbox" id="resolverSettings"> Apply Unbound DNSSEC, hardening, static registration, local zone and cache settings</label>
 <label><input type="checkbox" id="publishHosts"> Enable imported host overrides on an already active Unbound resolver</label>
 <p>Check which service answers on port 53. A Dnsmasq record on port 53053 may be invisible to clients using Unbound.</p>
@@ -103,6 +106,7 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="vpnGroups"> Stage disabled rules for active VPN groups (review all target tunnels)</label>
 <label><input type="checkbox" id="stateSync"> Activate unicast pfsync on restore (network changes and a dedicated, isolated OPT link required, sends firewall states in cleartext)</label>
 <label><input type="checkbox" id="ha"> Import CARP identities and passwords, and proxy ARP (isolated targets only)</label>
+<label><input type="checkbox" id="staticNeighbors"> Pin explicitly marked DHCPv4 reservations as static ARP entries (requires network changes, check MAC addresses)</label>
 <label><input type="checkbox" id="splitKea"> Split new Kea pools around fixed addresses and virtual IPs (requires network changes)</label>
 <label><input type="checkbox" id="customDhcp"> Transfer selected numbered DHCPv4 options to disabled Kea (requires network changes and Kea IPv4, may include sensitive data)</label>
 <label><input type="checkbox" id="newKea"> Create missing subnets on disabled Kea services for static interfaces</label>
@@ -371,9 +375,9 @@ const checklist={
   "captiveportal": "Captive Portal · Disabled zones, interfaces, timeouts, local database authentication, multiple or last-login policies, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. Review external authentication, blocked clients, direction, bandwidth, pages and rules.",
   "voucher": "Captive Portal Vouchers · Separate JSON plan with zone, roll, issued count and duration. Check remaining tickets and reissue codes. No live sessions or original codes transfer.",
   "widgets": "Dashboard Widgets · Optional root dashboard layout if empty. Common widgets only, arranged on a new grid. Check per-user layouts manually.",
-  "dnsmasq": "DNS Forwarder · Multiple addresses per host, CNAMEs and plain domain forwarding. Check service bindings, existing records and advanced options.",
-  "unbound": "DNS Resolver · A and AAAA overrides, aliases, plain and TLS forwards and disabled network ACLs. Optional DNSSEC, static registration, hardening, local zone policy, TTL and cache settings. Verify upstream trust, automatic ACLs, wildcard records and listener bindings.",
-  "dhcpd": "DHCP Server · IPv4 reservations, pools, leases, DNS, gateway, NTP and boot settings. Dnsmasq can replace one plain pool. Kea supports client IDs, host and subnet options, optional numbered options and splitting ranges around fixed addresses. Review restricted pools, existing client ID policy and bindings.",
+  "dnsmasq": "DNS Forwarder · Multiple addresses per host, CNAMEs and plain domain forwarding. Optional forwarding order, single-label and private reverse query restrictions, DHCP registration and strict binding for matching listeners. Check custom directives, ports and system DNS policy.",
+  "unbound": "DNS Resolver · A and AAAA overrides, aliases, plain and TLS forwards and disabled network ACLs. Optional internal listeners, outbound interfaces, DNSSEC, static registration, automatic host suppression, hardening, local zone policy, TTL and message and RRset cache sizes. Verify memory limits, upstream trust, automatic ACLs and wildcard records.",
+  "dhcpd": "DHCP Server · IPv4 reservations, pools, leases, DNS, gateway, NTP and boot settings. Dnsmasq can replace one plain pool. Kea supports client IDs, host and subnet options, optional numbered options and splitting ranges around fixed addresses. Optional static ARP pins individual MAC reservations. Review restricted pools, existing client ID policy and bindings.",
   "dhcpdv6": "DHCPv6 Server · Kea DUID reservations, matching /64 suffixes, address and delegated pools, optional fixed-address exclusions, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources.",
   "dyndnses": "Dynamic DNS · Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. Check provider authentication, API tokens and address detection.",
   "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, firewall self, named ICMP and ICMPv6 types, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, verified gateway references, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
@@ -1201,12 +1205,70 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       });
     }
   }
+  function dnsInterfaces(value,outgoing=false){
+    const list=value.split(',').map(x=>x.trim());
+    check(new Set(list).size===list.length&&list.every(id=>{
+      if(id==='lo0') return !outgoing;
+      const target=child(interfaces,id);
+      return device(id)&&flag(target,'enable')==='1'&&(outgoing||id==='lan'||/^opt[1-9]\d*$/.test(id));
+    }),'requires explicit, enabled interface assignments, review WAN and wildcard listeners manually');
+    return list;
+  }
+  const sameList=(a,b)=>a.split(',').sort().join(',')===b.split(',').sort().join(',');
+  if(opts.dnsBindings){
+    for(const key of ['active_interface','outgoing_interface']) record('unbound > '+key,'Resolver '+key,n=>{
+      opt();
+      const general=child(model(op,'unboundplus'),'general'),source=n.parentElement,out=key==='outgoing_interface';
+      const prior=get(general,key);
+      check(general&&flag(source,'enable')==='1'&&(!out||flag(source,'strictout')!=='1'),
+        'check the target Unbound service, source enablement and strict outgoing policy');
+      const ids=dnsInterfaces(n.textContent.trim(),out);
+      // OPNsense always adds loopback when a listener is selected. Empty lists listen everywhere.
+      check(out||ids.includes('lo0')&&ids.length>1,'requires loopback and at least one internal listener');
+      const value=ids.filter(id=>id!=='lo0').join(',');
+      check(!prior||sameList(prior,value),'preserving existing custom resolver interfaces');
+      ensure(general,key).textContent=value;
+      used.add(n);
+      return [key+' · '+value+(out?'':' and loopback')+' · review DNS reachability',''];
+    });
+  }
+  if(opts.resolverMemory) record('unbound > msgcachesize','Resolver memory',n=>{
+    const backend=model(op,'unboundplus'),advanced=child(backend,'advanced'),value=n.textContent.trim();
+    check(backend&&flag(n.parentElement,'enable')==='1'&&['4','10','20','50','100','250','512'].includes(value),
+      'check message cache size and available memory');
+    const changes={msgcachesize:value+'m',rrsetcachesize:(2*Number(value))+'m'};
+    check(Object.entries(changes).every(([k,v])=>!get(advanced,k)||get(advanced,k).toLowerCase()===v),
+      'preserving existing cache size overrides');
+    for(const [k,v] of Object.entries(changes)) ensure(ensure(backend,'advanced'),k).textContent=v;
+    used.add(n);
+    return [value+' MiB messages, '+changes.rrsetcachesize+' RRsets · verify RAM before reload',''];
+  });
+  if(opts.forwarderSettings) record('dnsmasq','DNS forwarder settings',n=>{
+    opt();
+    check(dns&&flag(n,'enable')==='1'&&!get(n,'custom_options')&&flag(n,'no_system_dns')!=='1',
+      'requires an enabled source without custom directives or a custom upstream-only policy');
+    const listen=get(n,'port')||'53',existing=get(dns,'port')||'53',prior=get(dns,'interface');
+    const unbound=child(model(op,'unboundplus'),'general');
+    const ids=dnsInterfaces(get(n,'interface')).filter(id=>id!=='lo0').join(',');
+    check(ids&&prior&&sameList(ids,prior)&&port(listen)&&listen===existing&&
+      !(get(unbound,'enabled')==='1'&&(get(unbound,'port')||'53')===listen),
+      'match Dnsmasq interfaces and DNS port first, check for conflicts with Unbound');
+    const fields={};
+    for(const key of ['strict_order','domain_needed','no_private_reverse','regdhcp','regdhcpstatic','dhcpfirst','strictbind']){
+      if(!child(n,key)) continue;
+      check(['','1','true','on','yes','0','false','off','no'].includes(get(n,key)),'unsupported forwarder flag '+key);
+      if(flag(n,key)==='1') fields[key]='1';
+    }
+    check(Object.keys(fields).length,'no supported forwarding settings selected');
+    for(const [k,v] of Object.entries(fields)) ensure(dns,k).textContent=v;
+    return [ids+' · port '+listen+' · review DHCP registration and upstream order','interface port '+Object.keys(fields).join(' ')];
+  });
   if(opts.resolverSettings) record('unbound','Resolver options',n=>{
     const modelNode=model(op,'unboundplus');
     check(modelNode&&flag(n,'enable')==='1','requires active source resolver and Unbound target model');
     const general={},advanced={},keys=[];
     const settings=[
-      ['dnssec',general],['regdhcpstatic',general],['hideidentity',advanced],['hideversion',advanced],
+      ['disable_auto_added_host_entries',general,'noregrecords'],['dnssec',general],['regdhcpstatic',general],['hideidentity',advanced],['hideversion',advanced],
       ['prefetch',advanced],['prefetchkey',advanced],['dnssecstripped',advanced],['aggressivensec',advanced],
       ['qname-minimisation-strict',advanced,'qnameminstrict']
     ];
@@ -1859,6 +1921,32 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     const row=insert(backend,'reservation',{subnet:uuid(subnet),ip_address:ip,[field]:identity,hostname,description:get(n,'descr')},[field,'subnet'],'reservations');
     reservations4.set(n,row);
     return [id+' '+ip,'ipaddr hostname descr '+(mac?'mac':'cid')];
+  });
+  if(opts.staticNeighbors) record('dhcpd > * > staticmap > arp_table_static_entry','Static ARP',n=>{
+    opt();
+    const host=n.parentElement,id=host.parentElement.nodeName,link=child(interfaces,id);
+    const ip=get(host,'ipaddr'),mac=get(host,'mac').toLowerCase().replaceAll('-',':');
+    const neighbors=model(child(op,'Interfaces'),'neighbors');
+    check(neighbors&&device(id)&&id!=='wan'&&flag(link,'enable')==='1'&&flag(host.parentElement,'enable')==='1'&&
+      ['','on','yes','true','1'].includes(n.textContent.trim())&&used.has(child(host,'mac'))&&used.has(child(host,'ipaddr')),
+      'requires a converted MAC reservation on an enabled internal interface and a target neighbor model');
+    checkPool(link,ip,ip,4);
+    const links=Array.from(interfaces.children).filter(row=>{
+      const addr=get(row,'ipaddr'),bits=get(row,'subnet');
+      return ipv4(addr)&&positive(bits,32)&&networkAddress(addr,bits)===networkAddress(ip,bits);
+    });
+    check(links.length===1&&links[0]===link&&!wgInterfaces.has(id)&&
+      !children(child(root,'virtualip'),'vip').some(v=>get(v,'subnet')===ip)&&
+      !children(gateways,'gateway_item').some(g=>get(g,'gateway')===ip),
+      'check overlapping subnets, virtual addresses and next hops before pinning a neighbor');
+    check(!children(neighbors,'neighbor').some(v=>get(v,'ipaddress')===ip||
+      get(v,'etheraddr').toLowerCase().replaceAll('-',':')===mac),'existing or conflicting static neighbor');
+    const matches=Array.from(src.querySelectorAll(':scope > dhcpd > * > staticmap')).filter(r=>
+      get(r,'ipaddr')===ip||get(r,'mac').toLowerCase().replaceAll('-',':')===mac);
+    check(matches.length===1,'conflicting source addresses or MACs');
+    insert(neighbors,'neighbor',{ipaddress:ip,etheraddr:mac,descr:get(host,'descr')||get(host,'hostname')},['ipaddress']);
+    used.add(n);
+    return [id+' · '+ip+' · active on restore, verify physical address',''];
   });
   function ipv6Text(value){
     const hex=value.toString(16).padStart(32,'0');
