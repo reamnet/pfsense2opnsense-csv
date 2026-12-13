@@ -69,6 +69,11 @@ Check the verification result, validity window and expected revoked serial numbe
 
 ### Firewall and traffic policies
 
+The optional **hybrid outbound NAT** switch keeps automatic translations and permits staged manual rules. It requires network changes, hybrid mode in the source and an automatic target with no existing outbound rules, including disabled ones. The converter preserves a different destination mode. Review automatic rules and any exclusions together before enabling translations.
+
+For an explicit dual-stack outbound rule with interface addresses, check both disabled entries. A literal address can determine the family when the source omits it. With no explicit family or literal address, check whether an additional IPv6 rule is needed. Aligned static translation pools can transfer with the default algorithm. Rebuild custom pool algorithms, source hash keys and endpoint-independent NAT separately. Check rules referring to `(self)` against all addresses on the new firewall.
+
+
 - Check the order of no-redirect exemptions and destination NAT rules. The converter keeps an exemption before later redirects from the same import. Two redirects may share an external port when their source or destination ranges cannot overlap. Ambiguous overlaps stay in the review list. Check any GRE, ESP or ICMP redirects and their separate firewall policy. Activate required exclusions first on an isolated target.
 
 - To stage group rules, select VPN group import on a target that already has the corresponding service enabled. The WireGuard group covers all its tunnels. OpenVPN and IPsec need enabled instances or connections. Re-export the target after preparing those services. Review every affected tunnel before activating any rule.

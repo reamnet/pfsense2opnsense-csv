@@ -357,3 +357,45 @@ def check_routing(migrate):
     mixed=migrate(ROUTING.replace('192.0.2.3','2001:db8::3'),base,**opts)
     assert ET.fromstring(mixed['output']).find('.//gateway_group') is None and mixed['skipped']
     return result['output']
+
+TRANSLATION = """<pfsense><nat><outbound><mode>hybrid</mode>
+<rule><interface>wan</interface><ipprotocol>inet46</ipprotocol><protocol>tcp</protocol>
+<source><network>lan</network></source><destination><any/></destination><dstport>443</dstport>
+<tag>LabRequest</tag><tagged>LabInternal</tagged><descr>Web</descr></rule>
+<rule><interface>wan</interface><source><network>2001:db8:77::/64</network></source>
+<destination><any/></destination><target>2001:db8:78::</target><target_subnet>120</target_subnet></rule>
+<rule><interface>wan</interface><source><network>192.168.1.0/24</network></source>
+<destination><any/></destination><target>192.0.2.16</target><target_subnet>28</target_subnet></rule>
+</outbound></nat><filter><rule><interface>lan</interface><type>block</type><protocol>icmp</protocol>
+<icmptype>trace,maskreq,maskrep</icmptype><source><any/></source><destination><network>(self)</network></destination>
+</rule></filter></pfsense>"""
+
+
+def check_translation(migrate):
+    base=BASE.replace('<nat/>','<nat><outbound><mode>automatic</mode></outbound></nat>')
+    opts=dict(network=True,hybridNat=True)
+    result=migrate(TRANSLATION,base,**opts)
+    assert not result['skipped'],result['skipped']
+    root=ET.fromstring(result['output'])
+    assert root.findtext('nat/outbound/mode')=='hybrid'
+    rules=root.findall('.//snatrules/rule')
+    assert [r.findtext('ipprotocol') for r in rules]==['inet','inet6','inet6','inet']
+    assert [r.findtext('target') for r in rules]==['wanip','wanip','2001:db8:78::/120','192.0.2.16/28']
+    assert all(r.findtext('enabled')=='0' for r in rules)
+    assert all(r.findtext('tag')=='LabRequest' and r.findtext('tagged')=='LabInternal' for r in rules[:2])
+    assert root.findtext('.//rules/rule/destination_net')=='(self)'
+    assert root.findtext('.//rules/rule/icmptype')=='trace,maskreq,maskrep'
+    for src,target,options in [(TRANSLATION,base,{}),(TRANSLATION,base.replace('</outbound>','<rule/></outbound>'),opts),
+                               (TRANSLATION.replace('hybrid','advanced'),base,opts)]:
+        unchanged=migrate(src,target,**options)
+        assert unchanged['skipped'] and ET.fromstring(unchanged['output']).findtext('nat/outbound/mode')=='automatic'
+    for token,replacement in [('192.0.2.16','192.0.2.17'),('192.0.2.16','2001:db8::1'),
+                              ('<target>192.0.2.16','<eimnat/><target>192.0.2.16'),
+                              ('<target>192.0.2.16','<poolopts>random</poolopts><target>192.0.2.16')]:
+        invalid=migrate(TRANSLATION.replace(token,replacement),base,**opts)
+        assert invalid['skipped'] and len(ET.fromstring(invalid['output']).findall('.//snatrules/rule'))==3
+    # A partial duplicate must leave the pair untouched.
+    root.find('.//snatrules').remove(rules[0])
+    collision=migrate(TRANSLATION,ET.tostring(root,encoding='unicode'),**opts)
+    assert len(ET.fromstring(collision['output']).findall('.//snatrules/rule'))==3
+    return result['output']

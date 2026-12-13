@@ -27,6 +27,11 @@ def check_models(directory, documents):
             mount = mount.rpartition('/')[0]
         index(model.find('items'), '/' + mount if mount else '')
 
+    # Filter::serializeToConfig writes its volatile SNAT selector to this legacy path.
+    for key, field in list(fields.items()):
+        if key.startswith('/OPNsense/Firewall/Filter/') and key.endswith('/snat_mode'):
+            fields['/nat/outbound/mode'] = field
+
     checked = set()
 
     def inspect(parent, path):
