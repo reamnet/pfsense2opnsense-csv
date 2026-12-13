@@ -115,6 +115,12 @@ Select the DNSBL option with an initialized Unbound backup. Portshift translates
 
 Simple suppression domains become anchored exceptions. A leading dot includes subdomains. Check exceptions on **every** policy, especially existing policies. An unrecognized entry skips the group. Review network scope, feed format, refresh schedule, logging, sinkhole responses and wildcard behavior before enabling. Rebuild TLD, SafeSearch, regex and other package-specific policies manually.
 
+### HAProxy
+
+Install the plugin, initialize it and disable it before exporting the target. The HAProxy option supports the [5.0 model](https://github.com/opnsense/plugins/blob/master/net/haproxy/src/opnsense/mvc/app/models/OPNsense/HAProxy/HAProxy.xml). Each [pfSense pool](https://github.com/pfsense/FreeBSD-ports/blob/devel/net/pfSense-pkg-haproxy/files/usr/local/pkg/haproxy/haproxy.inc) needs direct, active HTTP or TCP listeners with explicit local IPv4 bindings. Listeners, backends and servers start disabled. The converter links them by new UUIDs and supports static IPv4 servers, weights, connection limits, backup servers and basic TCP health checks or no check.
+
+Review timeouts, address ownership, port collisions, forwarding headers and firewall policy. Rebuild TLS, authentication, shared listeners, ACLs, actions and advanced directives separately. Unsupported settings skip the affected pool. Check the plugin's generated configuration and test each service on an isolated target before activation.
+
 ### Monitoring and administration
 
 Install and initialize destination plugins, leave them disabled and export a fresh target backup before selecting plugin settings. Review the generated configuration before enabling any daemon.
@@ -238,6 +244,6 @@ To rebuild the downloadable ZIP as well, run `python3 -B build_release.py` from 
 Set OPNSENSE_MODELS to a local directory of upstream model XML files and run `python3 -B test.py`. Place the following files directly in that directory, with no backups or unrelated XML. Use the revisions linked in COVERAGE.md.
 
 - From core under src/opnsense/mvc/app/models/OPNsense, use Firewall/{Alias,DNat,Filter,Schedule,Group}, Dnsmasq/Dnsmasq, Unbound/Unbound, Interfaces/{Vlan,Vip,Bridge,Lagg,Gre,Gif,Neighbor,Settings}, Routes/Route, Routing/{Gateways,GatewayGroups}, Core/{Tunables,Hasync}, Auth/{User,Group}, Trust/{Ca,Cert}, Radvd/Radvd, DHCRelay/DHCRelay, CaptivePortal/CaptivePortal, Kea/{KeaDhcpv4,KeaDhcpv6}, Cron/Cron, Wireguard/{Client,Server}, OpenVPN/OpenVPN, IPsec/{Swanctl,IPsec}, TrafficShaper/TrafficShaper and Syslog/Syslog. Keep the .xml extension. Use distinct filenames for Firewall/Group and Auth/Group, such as Group.xml and AuthGroup.xml.
-- From plugins use the models Wol/Wol.xml from net/wol, DynDNS/DynDNS.xml from dns/ddclient, Netsnmp/General.xml from net-mgmt/net-snmp, Lldpd/General.xml from net-mgmt/lldpd and ZabbixAgent/ZabbixAgent.xml from net-mgmt/zabbix-agent. Give the two General.xml files distinct names.
+- From plugins use the models HAProxy/HAProxy.xml from net/haproxy, Wol/Wol.xml from net/wol, DynDNS/DynDNS.xml from dns/ddclient, Netsnmp/General.xml from net-mgmt/net-snmp, Lldpd/General.xml from net-mgmt/lldpd and ZabbixAgent/ZabbixAgent.xml from net-mgmt/zabbix-agent. Give the two General.xml files distinct names.
 
 The optional pass matches synthetic XML paths, selected enumerations and missing required fields on UUID records. It skips legacy system and interface values without matching models. It cannot check live dynamic choices or replace a test restore.

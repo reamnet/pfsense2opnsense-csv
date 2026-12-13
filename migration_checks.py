@@ -841,3 +841,44 @@ def check_dnsbl(migrate):
         bad=migrate(DNSBL.replace(orig,new),BASE,dnsbl=True)
         assert bad['skipped'] and not policies(bad) and 'SECRET' not in str(bad)
     return result['output']
+
+
+HAPROXY = """<pfsense><installedpackages><haproxy><ha_backends><item><name>Web</name><type>http</type>
+<status>active</status><backend_serverpool>App</backend_serverpool><forwardfor>yes</forwardfor>
+<a_extaddr><item><extaddr>custom</extaddr><extaddr_custom>192.168.1.1</extaddr_custom>
+<extaddr_port>8080</extaddr_port></item></a_extaddr></item></ha_backends>
+<ha_pools><item><name>App</name><balance>leastconn</balance><check_type>Basic</check_type>
+<ha_servers><item><name>Primary</name><status>active</status><address>192.168.1.10</address>
+<port>80</port><weight>40</weight><maxconn>20</maxconn></item>
+<item><name>Spare</name><status>backup</status><address>192.168.1.11</address><port>8080</port>
+</item></ha_servers></item></ha_pools></haproxy></installedpackages></pfsense>"""
+
+
+def check_haproxy(migrate):
+    base=BASE.replace('</OPNsense>','<HAProxy version="5.0.0"><general><enabled>0</enabled></general></HAProxy></OPNsense>')
+    def graph(result):
+        return ET.fromstring(result['output']).find('./OPNsense/HAProxy')
+    result=migrate(HAPROXY,base,haProxy=True)
+    root=graph(result)
+    front=root.find('frontends/frontend')
+    pool=root.find('backends/backend')
+    servers=root.findall('servers/server')
+    assert len(servers)==2 and all(x.findtext('enabled')=='0' for x in [front,pool,*servers])
+    assert front.findtext('bind')=='192.168.1.1:8080' and front.findtext('defaultBackend')==pool.get('uuid')
+    assert pool.findtext('linkedServers').split(',')==[s.get('uuid') for s in servers]
+    assert pool.findtext('healthCheck')==root.find('healthchecks/healthcheck').get('uuid')
+    assert servers[1].findtext('mode')=='backup' and servers[0].findtext('weight')=='40'
+    assert not migrate(HAPROXY,result['output'],haProxy=True)['added']
+    assert not migrate(HAPROXY,base)['added']
+    assert not migrate(HAPROXY,BASE,haProxy=True)['added']
+    assert not migrate(HAPROXY,base.replace('>0<','>1<'),haProxy=True)['added']
+    tcp=HAPROXY.replace('http','tcp').replace('yes','no').replace('Basic','none')
+    alt=graph(migrate(tcp,base,haProxy=True))
+    assert alt.findtext('backends/backend/mode')=='tcp' and alt.find('healthchecks') is None
+    for old,new in [('>backup<','>inactive<'),('>Spare<','>Primary<'),('>40<','>257<'),('>Basic<','>HTTP<'),
+                    ('>App<','>Web<'),('>192.168.1.1<','>0.0.0.0<'),('>http<','>https<'),
+                    ('</a_extaddr>','</a_extaddr><advanced>SECRET</advanced>'),
+                    ('<weight>','<ssl>yes</ssl><weight>'),('<extaddr>','<extaddr_ssl>yes</extaddr_ssl><extaddr>')]:
+        bad=migrate(HAPROXY.replace(old,new),base,haProxy=True)
+        assert bad['skipped'] and graph(bad).find('.//*[@uuid]') is None and 'SECRET' not in str(bad)
+    return result['output']

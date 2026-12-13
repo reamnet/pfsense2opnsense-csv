@@ -131,6 +131,7 @@ summary{cursor:pointer;font-weight:600}
 <p>Use source=destination pairs for verified spare ports. The app cannot detect hardware or network loops.</p>
 </fieldset><fieldset><legend>System and trust</legend>
 <label><input type="checkbox" id="ddnsV6"> Stage IPv6 Dynamic DNS accounts using ipify over HTTPS for address detection when enabled (requires os-ddclient)</label>
+<label><input type="checkbox" id="haProxy"> Stage simple HTTP and TCP listeners, pools and servers in a disabled HAProxy 5 plugin model</label>
 <label><input type="checkbox" id="pluginSettings"> Stage LLDP, Zabbix agent and Net-SNMP settings on installed, disabled plugins</label>
 <label><input type="checkbox" id="dashboard"> Set the root dashboard if empty</label>
 <label><input type="checkbox" id="guiTimeout"> Apply a shorter web administration session timeout (5 to 240 minutes)</label>
@@ -420,7 +421,7 @@ const checklist={
   "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
   "nat": "NAT · Disabled IPv4 and IPv6 forwards, ranges, GRE, ESP and ICMP, no-redirect exclusions, embedded pass and matching linked pass rules. On verified 26.7.4+ targets outbound NAT supports subnet pools with round-robin, random, sticky, bitmask or source-hash selection, round-robin host aliases, tags, inferred IPv6 and explicit dual-stack rules. Optional hybrid mode on a clean target. Subnet 1:1 and IPv6 prefix translation. Review order, automatic rules, overlapping aliases, reflection, pool behavior and endpoint-independent translation.",
   "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Local Database servers, certificate depth, selected username checks, dynamic peer flags and ToS. Optional TLS keys and passwords. Rebuild external authentication and review local users, default overrides, custom directives, key directions and shared-key designs.",
-  "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, disabled full tunnels with a verified WAN path, automatic routes or one on-link or explicitly nonlocal policy next hop and validated activation. Disabled pfBlockerNG DNSBL domains, HTTPS feeds and simple exceptions in Unbound. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
+  "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, disabled full tunnels with a verified WAN path, automatic routes or one on-link or explicitly nonlocal policy next hop and validated activation. Disabled pfBlockerNG DNSBL domains, HTTPS feeds and simple exceptions in Unbound. Disabled HAProxy HTTP or TCP listeners, pools, static IPv4 servers and basic checks. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
   "cron": "Scheduled Tasks · Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded.",
   "syslog": "Syslog · Disabled UDP destinations with IPv4 or IPv6 literals, names, ports, RFC 3164 or RFC 5424 and application filters for supported categories. Review logging scope, service names, authentication and system categories, binding, facilities and severity levels.",
@@ -2014,6 +2015,95 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       lists:urls.join(','),blocklists:domains.join(','),allowlists:[...new Set(exceptions)].join(',')},['description'],'dnsbl');
     for(const row of rows) if(get(row,'url')) mark(row,'format','url','state');
     return [name+' · disabled · '+domains.length+' domains, '+urls.length+' feeds, review exceptions and network scope','aliasname custom'];
+  });
+  // pfSense calls listeners ha_backends. Validate the entire dependency graph before writing.
+  record('installedpackages > haproxy > ha_pools > item','HAProxy pool',pool=>{
+    requireOpt('haProxy','HAProxy staging');
+    const dest=model(op,'HAProxy'),pkg=pool.parentElement.parentElement;
+    check(dest&&/^5\.0\.\d+$/.test(dest.getAttribute('version'))&&get(child(dest,'general'),'enabled')==='0',
+      'initialize and disable the HAProxy 5.0 model on the target');
+    const nameOK=s=>/^[a-z0-9][a-z0-9._-]{0,126}$/i.test(s);
+    function simple(n,fields,group){
+      check(/^[^\r\n]{0,255}$/.test(get(n,'descr')),'check the HAProxy description');
+      const allowed=new Set((fields+' id').split(' '));
+      for(const c of n.children){
+        const key=c.nodeName;
+        check(children(n,key).length===1,'ambiguous HAProxy setting');
+        if(group===key) check(Array.from(c.children).every(x=>x.nodeName==='item'),'unsupported HAProxy collection');
+        else check(!c.childElementCount&&(allowed.has(key)||!c.textContent.trim()),
+          'review TLS, custom actions, checks or other unsupported HAProxy options');
+      }
+    }
+    const name=get(pool,'name'),lower=s=>s.toLowerCase();
+    const rows=tag=>children(child(dest,tag+'s'),tag);
+    const clearName=(tag,id)=>nameOK(id)&&!rows(tag).some(x=>lower(get(x,'name'))===lower(id));
+    check(children(pkg,'ha_pools').length===1&&children(pkg,'ha_backends').length===1&&
+      children(pool.parentElement,'item').filter(x=>lower(get(x,'name'))===lower(name)).length===1&&
+      clearName('backend',name)&&clearName('frontend',name),'missing or conflicting pool or listener name');
+    simple(pool,'name balance check_type checkinter descr','ha_servers');
+    const algorithm=get(pool,'balance')||'roundrobin',test=get(pool,'check_type'),interval=get(pool,'checkinter')||'1000';
+    check(['source','roundrobin','static-rr','leastconn','random'].includes(algorithm)&&
+      (test==='none'&&!get(pool,'checkinter')||test==='Basic'&&!name.includes('.')&&/^[1-9]\d{0,7}(ms|s|m|h|d)?$/.test(interval)&&clearName('healthcheck',name)),
+      'review balancing algorithm, health check or interval');
+    const listeners=children(child(pkg,'ha_backends'),'item').filter(x=>get(x,'backend_serverpool')===name);
+    check(listeners.length,'pool needs a direct listener to determine its protocol');
+    const mode=get(listeners[0],'type'),names=new Set([lower(name)]),binds=new Set();
+    const fronts=listeners.map(n=>{
+      simple(n,'name status type backend_serverpool descr httpclose forwardfor','a_extaddr');
+      const listener=get(n,'name'),connection=get(n,'httpclose')||'http-keep-alive';
+      check(clearName('frontend',listener)&&clearName('backend',listener)&&!names.has(lower(listener))&&
+        get(n,'status')==='active'&&['http','tcp'].includes(mode)&&get(n,'type')===mode&&
+        ['http-keep-alive','httpclose','http-server-close'].includes(connection)&&
+        ['', 'no', 'yes','on'].includes(get(n,'forwardfor'))&&(mode==='http'||flag(n,'forwardfor')==='0'),
+        'requires unique, active HTTP or TCP listeners of the same type without TLS');
+      names.add(lower(listener));
+      const addresses=children(child(n,'a_extaddr'),'item');
+      check(addresses.length,'missing listener address');
+      const bindings=addresses.map(a=>{
+        simple(a,'extaddr extaddr_custom extaddr_port extaddr_ssl');
+        const ip=get(a,'extaddr_custom'),p=get(a,'extaddr_port');
+        check(get(a,'extaddr')==='custom'&&ipv4(ip)&&ip!=='0.0.0.0'&&localIP(ip)&&port(p)&&
+          flag(a,'extaddr_ssl')==='0','listener needs a local, explicit IPv4 address and port without SSL');
+        const bind=ip+':'+p;
+        check(!binds.has(bind)&&!rows('frontend').some(f=>get(f,'bind').split(',').some(b=>
+          b===bind||b==='*:'+p||b==='0.0.0.0:'+p)),'conflicting HAProxy listener');
+        binds.add(bind);
+        return bind;
+      });
+      return {n,addresses,data:{enabled:'0',name:listener,mode,bind:bindings.join(','),ssl_enabled:'0',
+        forwardFor:flag(n,'forwardfor'),connectionBehaviour:connection,description:get(n,'descr')}};
+    });
+    const members=children(child(pool,'ha_servers'),'item');
+    const servers=members.map(n=>{
+      simple(n,'name address port status weight maxconn ssl checkssl');
+      const address=get(n,'address'),p=get(n,'port'),status=get(n,'status'),id=get(n,'name')||address;
+      const weight=get(n,'weight'),max=get(n,'maxconn');
+      check(clearName('server',id)&&!names.has(lower(id))&&ipv4(address)&&address!=='0.0.0.0'&&port(p)&&
+        ['active','backup'].includes(status)&&flag(n,'ssl')==='0'&&flag(n,'checkssl')==='0'&&
+        (!weight||weight==='0'||positive(weight,256))&&(!max||max==='0'||positive(max,10000000)),
+        'review server identity, static address, port, weight, limits or encryption');
+      names.add(lower(id));
+      return {enabled:'0',name:id,type:'static',mode:status,address,port:p,weight,maxConnections:max,ssl:'0',sslVerify:'1'};
+    });
+    check(servers.some(s=>s.mode==='active'&&s.weight!=='0'),'pool needs an active server');
+    // Work on a detached copy so a failed relation never leaves orphan records.
+    const draft=dest.cloneNode(true);
+    function add(tag,fields){
+      const id=crypto.randomUUID().replaceAll('-','');
+      return uuid(append(ensure(draft,tag+'s'),tag,tag==='healthcheck'?fields:{id,...fields}));
+    }
+    const linkedServers=servers.map(s=>add('server',s)).join(',');
+    const healthCheck=test==='Basic'?add('healthcheck',{name,type:'tcp',interval}):'';
+    const backend=add('backend',{name,enabled:'0',mode,algorithm,linkedServers,description:get(pool,'descr'),
+      healthCheckEnabled:healthCheck?'1':'0',healthCheck});
+    for(const f of fronts) add('frontend',{...f.data,defaultBackend:backend});
+    dest.replaceWith(draft);
+    for(const n of members) mark(n,'name','address','port','status','weight','maxconn','ssl','checkssl');
+    for(const {n,addresses} of fronts){
+      mark(n,'name','descr','type','backend_serverpool','httpclose','forwardfor');
+      for(const a of addresses) mark(a,'extaddr','extaddr_custom','extaddr_port','extaddr_ssl');
+    }
+    return [name+' · disabled · '+fronts.length+' listeners, '+servers.length+' servers, check binds and access policy','name balance descr check_type checkinter'];
   });
   // Only migrate scoped settings into installed, disabled plugin models.
   function pluginInput(n){
