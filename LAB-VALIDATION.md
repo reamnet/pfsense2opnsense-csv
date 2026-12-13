@@ -119,6 +119,23 @@ The tunnel fixture passed all 36 in-memory checks on OPNsense 26.7, including th
 
 Two isolated routers each passed 36 checks after restoring the converted XML. Both installed the permanent ARP entry for `192.168.1.44` and brought up GRE and GIF. Three IPv4 probes in each direction crossed GRE successfully. **Both routers selected GRE as their default IPv4 route in the absence of an upstream gateway.** Verify default routes before exposing either side to client traffic.
 
+A fresh pair of guests restored the same configurations after the lab enabled only the peer and probe rules for the test and disabled outbound NAT. Each router passed all 36 checks. Over four rounds, each router sent three probes through each tunnel per round.
+
+| Tunnel | East to west | West to east |
+|---|---:|---:|
+| IPv4 over GRE | 12/12 | 12/12 |
+| IPv6 over GIF with LINK1 | 12/12 | 11/12 |
+
+Both routers retained the permanent ARP mapping in all four rounds. The missed GIF reply was in the first round. A follow-up test from west to east delivered 100 of 100 IPv6 probes without changing the configuration. The west guest also flagged a duplicate automatically generated link-local address on GIF. These guests used copies of one base configuration. The cause of the lost reply is unknown. Check link-local addresses, routes and traffic in both directions on the intended hardware.
+
 ## Dynamic DNS account tests
 
 Browser tests exercised 15 provider names and aliases, ten IPv6 variants, two orders of mixed address families for one hostname, ambiguous duplicates and credential exclusions. The plugin [model](https://github.com/opnsense/plugins/tree/master/dns/ddclient/src/opnsense/mvc/app/models/OPNsense/DynDNS) and [address checks](https://github.com/opnsense/plugins/blob/master/dns/ddclient/src/opnsense/scripts/ddclient/lib/address.py) describe the service fields and check methods. The lab did not install this plugin or send any external update.
+
+## DHCPv6 client identity, OpenVPN and WireGuard routing
+
+The browser suite checks four DUID formats, an incorrect length prefix, invalid hardware types and ID lengths, missing options, an existing target ID, another DHCPv6 client, global IPv6 disablement and a failed prefix assignment. It checks that the ID stays out of the field comparison and conversion messages. An ID is sensitive and remains in the merged restore when selected.
+
+The OpenVPN fixtures exercise server certificate depth, explicit and default values, dynamic client and server IPs, ToS, username matching and username as common name. These profiles stay disabled. The operator must review local accounts and test both accepted and rejected users. The WireGuard cases reject a split IPv4 default and a three-prefix IPv6 default. An overlapping set with gaps remains eligible. The routing check covers the newly imported peer prefixes. Compare them with the live routing table before activation.
+
+Three synthetic merges each passed all 37 native in-memory model checks on OPNsense 26.7. One contained a WAN DHCPv6 Ethernet DUID, no-release and offload settings. The other two used OpenVPN with a single Local Database backend, one with required client certificates and one with password-only client access. An earlier fixture failed because username as common name requires an authentication backend. The converter now skips user-authenticated servers with a missing, external or mixed backend. No ISP lease or user login was tested in this run.

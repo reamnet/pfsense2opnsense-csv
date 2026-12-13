@@ -408,7 +408,7 @@ const checklist={
   "ipsec": "IPsec · Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP.",
   "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
   "nat": "NAT · Disabled IPv4 and IPv6 forwards, ranges, GRE, ESP and ICMP, no-redirect exclusions, embedded pass and matching linked pass rules. Outbound NAT supports aligned static pools, tags, inferred IPv6 and explicit dual-stack rules. Optional hybrid mode on a clean target. Subnet 1:1 and IPv6 prefix translation. Review order, automatic rules, overlapping aliases, reflection, pool algorithms and endpoint-independent translation.",
-  "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Server certificate depth, selected username checks, dynamic peer flags and ToS. Optional TLS keys and passwords. Rebuild authentication backends and review default overrides, custom directives, key directions and shared-key designs.",
+  "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Local Database servers, certificate depth, selected username checks, dynamic peer flags and ToS. Optional TLS keys and passwords. Rebuild external authentication and review local users, default overrides, custom directives, key directions and shared-key designs.",
   "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, automatic routes or a single policy next hop and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
   "cron": "Scheduled Tasks · Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded.",
@@ -2650,13 +2650,20 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
         }else if(!child(n,'cert_depth')&&['p2p_tls','server_tls','server_tls_user'].includes(get(n,'mode'))){
           fields.cert_depth='1';
         }
-        if(get(n,'mode')==='server_tls_user'&&dev_type==='tun'){
-          const username=get(n,'username_as_common_name');
-          if(['enabled','disabled'].includes(username)){
-            fields.username_as_common_name=username==='enabled'?'1':'0';
+        const mode=get(n,'mode');
+        if(['server_tls_user','server_user'].includes(mode)){
+          check(get(n,'authmode')==='Local Database'&&children(n,'authmode').length===1,
+            'user authentication requires a single Local Database backend, rebuild external authentication manually');
+          fields.authmode='Local Database';
+          fields.verify_client_cert=mode==='server_user'?'none':'require';
+          keys.push('mode','authmode');
+          if(dev_type==='tun'){
+            const username=get(n,'username_as_common_name');
+            check(['','enabled','disabled'].includes(username),'unknown username as common name setting');
+            fields.username_as_common_name=username==='disabled'?'0':'1';
             keys.push('username_as_common_name');
           }
-          if(['yes','true','1','on'].includes(get(n,'strictusercn'))){
+          if(mode==='server_tls_user'&&['yes','true','1','on'].includes(get(n,'strictusercn'))){
             fields.strictusercn='1';
             keys.push('strictusercn');
           }
@@ -2703,7 +2710,8 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       const review=[];
       if(fields.redirect_gateway) review.push('default routes');
       if(fields.various_flags?.includes('float')) review.push('peer address changes');
-      if(server&&['server_tls_user','server_user'].includes(get(n,'mode'))) review.push('user authentication backend and common names');
+      if(fields.authmode) review.push('local users and common names');
+      if(fields.verify_client_cert==='none') review.push('password-only access without client certificates');
       if(cert&&!get(cert,'prv')) review.push('private key');
       if(get(n,'tls')&&!key) review.push('TLS key');
       if(get(n,'auth_user')&&!fields.username) review.push('password');

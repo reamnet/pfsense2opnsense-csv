@@ -159,7 +159,7 @@ def check_vpn(migrate):
     tree = ET.fromstring(result['output'])
     server=tree.find('.//Instance')
     assert server.findtext('redirect_gateway')=='def1,ipv6'
-    roaming = source.replace('<vpnid>7', """<mode>server_tls_user</mode><cert_depth>3</cert_depth>
+    roaming = source.replace('<vpnid>7', """<mode>server_tls_user</mode><authmode>Local Database</authmode><cert_depth>3</cert_depth>
         <dynamic_ip>yes</dynamic_ip><passtos>yes</passtos><strictusercn>yes</strictusercn>
         <username_as_common_name>enabled</username_as_common_name><vpnid>7""")
     def imported(doc):
@@ -169,6 +169,12 @@ def check_vpn(migrate):
     staged=ET.fromstring(staged_result['output']).find('.//Instance')
     assert staged.findtext('enabled')=='0' and staged.findtext('cert_depth')=='3'
     assert staged.findtext('various_flags')=='passtos,persist-remote-ip,float'
+    assert staged.findtext('authmode')=='Local Database' and staged.findtext('verify_client_cert')=='require'
+    for backend in ('','RADIUS','Local Database,LDAP'):
+        assert imported(roaming.replace('Local Database',backend)) is None
+    password=imported(roaming.replace('server_tls_user','server_user'))
+    assert password.findtext('authmode')=='Local Database' and password.findtext('verify_client_cert')=='none'
+    assert password.find('strictusercn') is None and password.findtext('enabled')=='0'
     assert staged.findtext('strictusercn')=='1' and staged.findtext('username_as_common_name')=='1'
     assert imported(roaming.replace('>3</cert_depth>','>6</cert_depth>')) is None
     assert imported(roaming.replace('<cert_depth>3</cert_depth>','')).findtext('cert_depth')=='1'
