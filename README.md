@@ -109,6 +109,12 @@ Portshift stages subnet translations with round-robin, random, either of their s
 3. Check CARP membership, VHID, priorities and shared addresses on the service networks. Verify the master and backup roles, state replication and recovery in both directions. Test a real client through the pair before cutover.
 4. Configure XML-RPC synchronization separately after checking which router should control the configuration. Sync credentials and configuration targets stay out of the import.
 
+### pfBlockerNG DNSBL
+
+Select the DNSBL option with an initialized Unbound backup. Portshift translates each eligible [pfSense Unbound group](https://github.com/pfsense/FreeBSD-ports/blob/devel/net/pfSense-pkg-pfBlockerNG/files/usr/local/www/pfblockerng/pfblockerng_category_edit.php) into a disabled [Unbound blocklist](https://github.com/opnsense/core/blob/26.7/src/opnsense/service/templates/OPNsense/Unbound/core/blocklists.conf). It reads plain domains from custom entries and copies enabled Auto feeds with simple HTTPS paths. The browser never retrieves the feeds. Paths may contain sensitive identifiers and are included in the restore.
+
+Simple suppression domains become anchored exceptions. A leading dot includes subdomains. Check exceptions on **every** policy, especially existing policies. An unrecognized entry skips the group. Review network scope, feed format, refresh schedule, logging, sinkhole responses and wildcard behavior before enabling. Rebuild TLD, SafeSearch, regex and other package-specific policies manually.
+
 ### Monitoring and administration
 
 Install and initialize destination plugins, leave them disabled and export a fresh target backup before selecting plugin settings. Review the generated configuration before enabling any daemon.

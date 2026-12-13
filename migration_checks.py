@@ -806,3 +806,38 @@ def check_stacked(migrate):
     for flags in (opts,dict(network=True,assignVlan=True)):
         assert tree(migrate(QINQ,occupied,**flags)).findtext('interfaces/opt2/ipaddr')=='10.11.0.1'
     return result['output']
+
+
+def pf_encoded(text):
+    from base64 import b64encode
+    return b64encode(text.encode()).decode()
+
+
+DNSBL = """<pfsense><installedpackages><pfblockerngdnsblsettings><config><suppression>ALLOW</suppression></config>
+</pfblockerngdnsblsettings><pfblockerngdnsbl><config><aliasname>Ads</aliasname><action>unbound</action>
+<row><header>Lab</header><format>auto</format><state>Enabled</state><url>https://feed.example.org/data.txt</url></row>
+<custom>CUSTOM</custom></config></pfblockerngdnsbl></installedpackages></pfsense>""".replace(
+    'ALLOW',pf_encoded('ok.example.org\r\n.safe.example.org')).replace(
+    'CUSTOM',pf_encoded('Ads.example.org # sample\r\nads.example.org\n# comment\ntracker.example.org'))
+
+
+def check_dnsbl(migrate):
+    def policies(result):
+        return ET.fromstring(result['output']).findall('./OPNsense/unboundplus/dnsbl/blocklist')
+    result=migrate(DNSBL,BASE,dnsbl=True)
+    policy,=policies(result)
+    assert policy.get('uuid') and policy.findtext('enabled')=='0'
+    assert policy.findtext('blocklists')=='ads.example.org,tracker.example.org'
+    assert policy.findtext('lists')=='https://feed.example.org/data.txt'
+    assert policy.findtext('allowlists')=='^ok[.]example[.]org$,^(?:.*[.])?safe[.]example[.]org$'
+    assert 'data.txt' not in str({k:v for k,v in result.items() if k!='output'})
+    assert not policies(migrate(DNSBL,BASE))
+    assert not migrate(DNSBL,result['output'],dnsbl=True)['added']
+    assert not policies(migrate(DNSBL,BASE.replace('<unboundplus version="1.0.15"/>',''),dnsbl=True))
+    for orig,new in [('https:','http:'),('feed.example.org','127.0.0.1'),('feed.example.org','user:SECRET@host.org'),
+                     ('data.txt','data.txt?key=SECRET'),('data.txt','../SECRET'),('Enabled','Hold'),('auto','rsync'),
+                     ('unbound','Disabled'),('<custom>','<custom>!'),('<custom>','<custom>'+pf_encoded('*.example.org')+'</custom><custom>'),
+                     (pf_encoded('ok.example.org\r\n.safe.example.org'),pf_encoded('.*.example.org'))]:
+        bad=migrate(DNSBL.replace(orig,new),BASE,dnsbl=True)
+        assert bad['skipped'] and not policies(bad) and 'SECRET' not in str(bad)
+    return result['output']
