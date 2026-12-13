@@ -21,7 +21,7 @@ Use **one layout per file**. All layouts except Dnsmasq require the destination 
 
 Use the default Dnsmasq destination. Without a target backup the app produces a Hosts CSV.
 
-[Example CSV](../examples/dnsmasq.csv) · Converter [L229](../index.html#L229), [L3038](../index.html#L3038)
+[Example CSV](../examples/dnsmasq.csv) · Converter [L233](../index.html#L233), [L3185](../index.html#L3185)
 
 | # | Accepted headers | Requirement | Status | CSV output | XML destination or action | Behavior |
 |---:|---|---|---|---|---|---|
@@ -36,7 +36,7 @@ Use the default Dnsmasq destination. Without a target backup the app produces a 
 
 The sample URL is a placeholder. Replace it with a verified HTTPS feed before use. URL aliases start disabled.
 
-[Example CSV](../examples/aliases.csv) · Converter [L229](../index.html#L229), [L2991](../index.html#L2991)
+[Example CSV](../examples/aliases.csv) · Converter [L233](../index.html#L233), [L3138](../index.html#L3138)
 
 | # | Accepted headers | Requirement | Status | CSV output | XML destination or action | Behavior |
 |---:|---|---|---|---|---|---|
@@ -51,7 +51,7 @@ The sample URL is a placeholder. Replace it with a verified HTTPS feed before us
 
 Select Kea for DHCPv4. The example needs an existing subnet for 192.168.1.0/24 on lan.
 
-[Example CSV](../examples/kea4.csv) · Converter [L229](../index.html#L229), [L1711](../index.html#L1711)
+[Example CSV](../examples/kea4.csv) · Converter [L233](../index.html#L233), [L1848](../index.html#L1848)
 
 | # | Accepted headers | Requirement | Status | CSV output | XML destination or action | Behavior |
 |---:|---|---|---|---|---|---|
@@ -66,7 +66,7 @@ Select Kea for DHCPv4. The example needs an existing subnet for 192.168.1.0/24 o
 
 Use a full IPv6 address. The example needs an existing 2001:db8:5::/64 subnet on lan. An out-of-subnet prefix is skipped separately.
 
-[Example CSV](../examples/kea6.csv) · Converter [L229](../index.html#L229), [L1784](../index.html#L1784)
+[Example CSV](../examples/kea6.csv) · Converter [L233](../index.html#L233), [L1921](../index.html#L1921)
 
 | # | Accepted headers | Requirement | Status | CSV output | XML destination or action | Behavior |
 |---:|---|---|---|---|---|---|
@@ -82,7 +82,7 @@ Use a full IPv6 address. The example needs an existing 2001:db8:5::/64 subnet on
 
 Hosts start disabled unless publication is selected and Unbound is enabled. Quote comma-separated address lists.
 
-[Example CSV](../examples/unbound.csv) · Converter [L229](../index.html#L229), [L1156](../index.html#L1156)
+[Example CSV](../examples/unbound.csv) · Converter [L233](../index.html#L233), [L1249](../index.html#L1249)
 
 | # | Accepted headers | Requirement | Status | CSV output | XML destination or action | Behavior |
 |---:|---|---|---|---|---|---|
@@ -96,7 +96,7 @@ Hosts start disabled unless publication is selected and Unbound is enabled. Quot
 
 The new gateway starts disabled. Check the next hop before activating it.
 
-[Example CSV](../examples/gateways.csv) · Converter [L229](../index.html#L229), [L875](../index.html#L875)
+[Example CSV](../examples/gateways.csv) · Converter [L233](../index.html#L233), [L900](../index.html#L900)
 
 | # | Accepted headers | Requirement | Status | CSV output | XML destination or action | Behavior |
 |---:|---|---|---|---|---|---|
@@ -111,7 +111,7 @@ The new gateway starts disabled. Check the next hop before activating it.
 
 Use a target containing the named gateway. The example references OFFICE from the gateway example. Routes start disabled.
 
-[Example CSV](../examples/routes.csv) · Converter [L229](../index.html#L229), [L1248](../index.html#L1248)
+[Example CSV](../examples/routes.csv) · Converter [L233](../index.html#L233), [L1385](../index.html#L1385)
 
 | # | Accepted headers | Requirement | Status | CSV output | XML destination or action | Behavior |
 |---:|---|---|---|---|---|---|
@@ -121,7 +121,7 @@ Use a target containing the named gateway. The example references OFFICE from th
 
 ## Other CSV columns
 
-**40. All other columns — Unmapped.** Column names and counts appear in the field comparison. Other table layouts are rejected. Converter [L229](../index.html#L229), [L287](../index.html#L287).
+**40. All other columns — Unmapped.** Column names and counts appear in the field comparison. Other table layouts are rejected. Converter [L233](../index.html#L233), [L291](../index.html#L291).
 
 ## XML section comparison
 
@@ -129,42 +129,42 @@ The first 26 rows here cover the pfSense backup menu. The last 13 cover addition
 
 | # | Section and XML key | Status | Implemented | Remaining work or limits | Code |
 |---:|---|---|---|---|---|
-| 41 | Aliases (`aliases`) | Partial | Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds start disabled. | Check refresh intervals. Rebuild authenticated and dynamic tables. | [L2991](../index.html#L2991) |
-| 42 | Captive Portal (`captiveportal`) | Partial | Disabled zones, interfaces, timeouts, local database authentication, multiple or last-login policies, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. | Review external authentication, blocked clients, direction, bandwidth, pages and rules. | [L2101](../index.html#L2101) |
-| 43 | Captive Portal Vouchers (`voucher`) | Separate export | Separate JSON plan with zone, roll, issued count and duration. | Check remaining tickets and reissue codes. No live sessions or original codes transfer. | [L2857](../index.html#L2857) |
-| 44 | Dashboard Widgets (`widgets`) | Partial | Optional root dashboard layout if empty. Common widgets only, arranged on a new grid. | Check per-user layouts manually. | [L1254](../index.html#L1254) |
-| 45 | DNS Forwarder (`dnsmasq`) | Partial | Multiple addresses per host, CNAMEs and plain domain forwarding. | Check service bindings, existing records and advanced options. | [L1156](../index.html#L1156) |
-| 46 | DNS Resolver (`unbound`) | Partial | A and AAAA overrides, aliases, plain and TLS forwards and disabled network ACLs. Optional DNSSEC, static registration, hardening, local zone policy, TTL and cache settings. | Verify upstream trust, automatic ACLs, wildcard records and listener bindings. | [L1589](../index.html#L1589) |
-| 47 | DHCP Server (`dhcpd`) | Partial | IPv4 reservations, pools, leases, DNS, gateway, NTP and boot settings. Dnsmasq can replace one plain pool. Kea supports client IDs, host and subnet options, optional numbered options and splitting ranges around fixed addresses. | Review restricted pools, existing client ID policy and bindings. | [L1091](../index.html#L1091) |
-| 48 | DHCPv6 Server (`dhcpdv6`) | Partial | Kea DUID reservations, matching /64 suffixes, address and delegated pools, optional fixed-address exclusions, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. | Review dynamic prefixes, routes and CARP sources. | [L1618](../index.html#L1618) |
-| 49 | Dynamic DNS (`dyndnses`) | Partial | Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. | Check provider authentication, API tokens and address detection. | [L1364](../index.html#L1364) |
-| 50 | Firewall Rules (`filter`) | Partial | Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, gateways, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. | Review rule order, implicit access, policy routing and advanced options. | [L2726](../index.html#L2726) |
-| 51 | Interfaces (`interfaces`) | Partial | Optional static IPv4 and IPv6, gateway links, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. | Verify DUID, ISP requirements, port roles and gateway status. | [L956](../index.html#L956) |
-| 52 | IPsec (`ipsec`) | Partial | Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. | Verify activation, routing, lifetimes, NAT, DPD and EAP. | [L2376](../index.html#L2376) |
-| 53 | Limiters (`dnshaper`) | Partial | Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. | Review NAT stage, ordering, schedules, masks, PIE parameters and latency. | [L1281](../index.html#L1281) |
-| 54 | NAT (`nat`) | Partial | Disabled IPv4 and IPv6 forwards, port ranges, GRE, ESP and ICMP redirects, no-redirect exclusions, embedded pass and matching linked pass rules. Disjoint literal networks can share a port. Outbound translation, subnet 1:1 and IPv6 prefix translation. | Review NAT mode, rule order, overlapping aliases, reflection and unmatched links. | [L2549](../index.html#L2549) |
-| 55 | OpenVPN (`openvpn`) | Partial | Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Optional TLS keys and passwords. | Review authentication, default overrides, custom directives, key directions and shared-key designs. | [L2182](../index.html#L2182) |
-| 56 | Package Manager (`installedpackages`) | Partial | WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, routes and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. | Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages. | [L580](../index.html#L580) |
-| 57 | RRD Data (`rrddata`) | Separate export | Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. | Archive separately from the router restore. | [L2857](../index.html#L2857) |
-| 58 | Scheduled Tasks (`cron`) | Partial | Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. | Verify equivalent actions. Custom shell commands are excluded. | [L1508](../index.html#L1508) |
-| 59 | Syslog (`syslog`) | Partial | Disabled UDP destinations with IPv4 or IPv6 literals, names, ports, RFC 3164 or RFC 5424 and application filters for supported categories. | Review logging scope, service names, authentication and system categories, binding, facilities and severity levels. | [L1204](../index.html#L1204) |
-| 60 | System (`system`) | Partial | Optional identity, timezone, NTP, DNS with mapped gateways, disabled users with expiry dates, groups with remapped IDs and a shorter web session timeout. | Rebuild privileges, passwords, MFA, SSH access, remaining GUI settings and system accounts. | [L520](../index.html#L520) |
-| 61 | Static routes (`staticroutes`) | Partial | Disabled IPv4 and IPv6 routes via known matching gateways. | Verify next hops. | [L1248](../index.html#L1248) |
-| 62 | System tunables (`sysctl`) | Partial | Optional bounded additions for kern.ipc.somaxconn, net.inet.ip.intr_queue_maxlen and net.inet.tcp sendspace, recvspace, keepidle, keepintvl, keepcnt and msl. | Verify kernel support and defaults first. | [L1496](../index.html#L1496) |
-| 63 | SNMP Server (`snmpd`) | Partial | Fill empty contact and location on a disabled os-net-snmp installation. Optional read community if blank. | Reconfigure listeners, access controls, SNMPv3, traps and write permissions. | [L1483](../index.html#L1483) |
-| 64 | Traffic Shaper (`shaper`) | Partial | Disabled pipe proposals from absolute ALTQ bandwidth and weighted queues. Separate dummynet match rules can target imported limiters. | Rebuild ALTQ-specific policies and verify scheduler behavior. | [L1329](../index.html#L1329) |
-| 65 | VLANs (`vlans`) | Partial | 802.1Q tags and priorities on mapped parents. Optional creation of missing OPT assignments with the source enabled state and a dedicated VLAN for PPPoE. | Check trunk and switch settings. | [L770](../index.html#L770) |
-| 66 | Wake-on-LAN (`wol`) | Partial | Saved MAC entries on mapped interfaces with os-wol installed. | Check against your target backup and service version. | [L1197](../index.html#L1197) |
-| 67 | `gateways` | Partial | Disabled IPv4 and IPv6 next hops, forced-down flags, selected monitor parameters, weights, thresholds and failover groups. | Review active status, default routes and policy routing. | [L875](../index.html#L875) |
-| 68 | `ca` | Partial | Optional PEM authorities with parent-first issuer resolution. | Verify fingerprints, chains and trust. CA signing keys stay excluded. | [L2064](../index.html#L2064) |
-| 69 | `cert` | Partial | Optional base64 PEM certificates and selected private keys. | Verify key pairs and rebind services manually. | [L2064](../index.html#L2064) |
-| 70 | `virtualip` | Partial | Optional IP aliases, simple proxy ARP and CARP with VHID, advertisements and password. | Verify failover, peers, ranges, address conflicts and synchronization in isolation. | [L1564](../index.html#L1564) |
-| 71 | `bridges` | Partial | Opt-in bridges on assigned OPT ports, STP or RSTP member settings, timers, private and static ports. | Verify filtering and loops, custom port costs, priorities and mirror ports. | [L732](../index.html#L732) |
-| 72 | `laggs` | Partial | Mapped spare ports, protocol, failover primary, LACP timeout and supported hash layers. | Verify switch configuration, hardware and assignments. | [L703](../index.html#L703) |
-| 73 | `dhcrelay` | Partial | Disabled IPv4 relays with multiple mapped interfaces, a shared server list and agent option. | Check for DHCP service conflicts and CARP dependencies. | [L1601](../index.html#L1601) |
-| 74 | `schedules` | Partial | Weekly and month/day time ranges. | Verify timezone, daylight saving, date boundaries and rule associations. | [L2500](../index.html#L2500) |
-| 75 | `ifgroups` | Partial | Interface groups with assigned members and references from disabled firewall rules. Optional rules for active WireGuard, OpenVPN and IPsec groups. | Verify group ordering, tunnel membership and firewall policy. | [L945](../index.html#L945) |
-| 76 | `dhcrelay6` | Partial | Disabled IPv6 relays with multiple interfaces, server lists and relay agent option. | Check competing servers, interface scope and CARP dependencies. | [L1601](../index.html#L1601) |
-| 77 | `ppps` | Partial | Optional single-port WAN PPPoE, with or without one dedicated 802.1Q tag, provider, credentials and selected link settings on a clean DHCP WAN. May dial on restore. | Verify ISP settings and physical assignment. Rebuild multilink, shared trunks, reset schedules and advanced PPP settings. | [L797](../index.html#L797) |
-| 78 | `crl` | Partial | Optional base64 PEM revocation list snapshot per issuer with OpenVPN references. | Verify signature, issuer, expiry and update process. Rebuild internal issuance and revocation management. | [L2082](../index.html#L2082) |
-| 79 | `hasync` | Partial | Optional unicast firewall state synchronization over a dedicated static IPv4 OPT link. Activates on restore. | Verify physical isolation, peer trust, version, firewall rules and failover. Rebuild configuration synchronization separately. | [L1538](../index.html#L1538) |
+| 41 | Aliases (`aliases`) | Partial | Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds start disabled. | Check refresh intervals. Rebuild authenticated and dynamic tables. | [L3138](../index.html#L3138) |
+| 42 | Captive Portal (`captiveportal`) | Partial | Disabled zones, interfaces, timeouts, local database authentication, multiple or last-login policies, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. | Review external authentication, blocked clients, direction, bandwidth, pages and rules. | [L2238](../index.html#L2238) |
+| 43 | Captive Portal Vouchers (`voucher`) | Separate export | Separate JSON plan with zone, roll, issued count and duration. | Check remaining tickets and reissue codes. No live sessions or original codes transfer. | [L3004](../index.html#L3004) |
+| 44 | Dashboard Widgets (`widgets`) | Partial | Optional root dashboard layout if empty. Common widgets only, arranged on a new grid. | Check per-user layouts manually. | [L1391](../index.html#L1391) |
+| 45 | DNS Forwarder (`dnsmasq`) | Partial | Multiple addresses per host, CNAMEs and plain domain forwarding. | Check service bindings, existing records and advanced options. | [L1249](../index.html#L1249) |
+| 46 | DNS Resolver (`unbound`) | Partial | A and AAAA overrides, aliases, plain and TLS forwards and disabled network ACLs. Optional DNSSEC, static registration, hardening, local zone policy, TTL and cache settings. | Verify upstream trust, automatic ACLs, wildcard records and listener bindings. | [L1726](../index.html#L1726) |
+| 47 | DHCP Server (`dhcpd`) | Partial | IPv4 reservations, pools, leases, DNS, gateway, NTP and boot settings. Dnsmasq can replace one plain pool. Kea supports client IDs, host and subnet options, optional numbered options and splitting ranges around fixed addresses. | Review restricted pools, existing client ID policy and bindings. | [L1184](../index.html#L1184) |
+| 48 | DHCPv6 Server (`dhcpdv6`) | Partial | Kea DUID reservations, matching /64 suffixes, address and delegated pools, optional fixed-address exclusions, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. | Review dynamic prefixes, routes and CARP sources. | [L1755](../index.html#L1755) |
+| 49 | Dynamic DNS (`dyndnses`) | Partial | Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. | Check provider authentication, API tokens and address detection. | [L1501](../index.html#L1501) |
+| 50 | Firewall Rules (`filter`) | Partial | Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, gateways, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. | Review rule order, implicit access, policy routing and advanced options. | [L2863](../index.html#L2863) |
+| 51 | Interfaces (`interfaces`) | Partial | Optional static IPv4 and IPv6, gateway links, WAN private and bogon blocks, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. | Verify DUID, ISP requirements, port roles and gateway status. | [L1049](../index.html#L1049) |
+| 52 | IPsec (`ipsec`) | Partial | Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. | Verify activation, routing, lifetimes, NAT, DPD and EAP. | [L2513](../index.html#L2513) |
+| 53 | Limiters (`dnshaper`) | Partial | Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. | Review NAT stage, ordering, schedules, masks, PIE parameters and latency. | [L1418](../index.html#L1418) |
+| 54 | NAT (`nat`) | Partial | Disabled IPv4 and IPv6 forwards, port ranges, GRE, ESP and ICMP redirects, no-redirect exclusions, embedded pass and matching linked pass rules. Disjoint literal networks can share a port. Outbound translation, subnet 1:1 and IPv6 prefix translation. | Review NAT mode, rule order, overlapping aliases, reflection and unmatched links. | [L2686](../index.html#L2686) |
+| 55 | OpenVPN (`openvpn`) | Partial | Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Optional TLS keys and passwords. | Review authentication, default overrides, custom directives, key directions and shared-key designs. | [L2319](../index.html#L2319) |
+| 56 | Package Manager (`installedpackages`) | Partial | WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, automatic routes or a single policy next hop and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. | Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages. | [L585](../index.html#L585) |
+| 57 | RRD Data (`rrddata`) | Separate export | Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. | Archive separately from the router restore. | [L3004](../index.html#L3004) |
+| 58 | Scheduled Tasks (`cron`) | Partial | Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. | Verify equivalent actions. Custom shell commands are excluded. | [L1645](../index.html#L1645) |
+| 59 | Syslog (`syslog`) | Partial | Disabled UDP destinations with IPv4 or IPv6 literals, names, ports, RFC 3164 or RFC 5424 and application filters for supported categories. | Review logging scope, service names, authentication and system categories, binding, facilities and severity levels. | [L1297](../index.html#L1297) |
+| 60 | System (`system`) | Partial | Optional identity, timezone, NTP, DNS with mapped gateways, disabled users with expiry dates, groups with remapped IDs and a shorter web session timeout. | Rebuild privileges, passwords, MFA, SSH access, remaining GUI settings and system accounts. | [L525](../index.html#L525) |
+| 61 | Static routes (`staticroutes`) | Partial | Disabled IPv4 and IPv6 routes via known matching gateways. | Verify next hops. | [L1385](../index.html#L1385) |
+| 62 | System tunables (`sysctl`) | Partial | Optional bounded additions for kern.ipc.somaxconn, net.inet.ip.intr_queue_maxlen and net.inet.tcp sendspace, recvspace, keepidle, keepintvl, keepcnt and msl. | Verify kernel support and defaults first. | [L1633](../index.html#L1633) |
+| 63 | SNMP Server (`snmpd`) | Partial | Fill empty contact and location on a disabled os-net-snmp installation. Optional read community if blank. | Reconfigure listeners, access controls, SNMPv3, traps and write permissions. | [L1620](../index.html#L1620) |
+| 64 | Traffic Shaper (`shaper`) | Partial | Disabled pipe proposals from absolute ALTQ bandwidth and weighted queues. Separate dummynet match rules can target imported limiters. | Rebuild ALTQ-specific policies and verify scheduler behavior. | [L1466](../index.html#L1466) |
+| 65 | VLANs (`vlans`) | Partial | 802.1Q tags and priorities on mapped parents. Optional creation of missing OPT assignments with the source enabled state and a dedicated VLAN for PPPoE. | Check trunk and switch settings. | [L785](../index.html#L785) |
+| 66 | Wake-on-LAN (`wol`) | Partial | Saved MAC entries on mapped interfaces with os-wol installed. | Check against your target backup and service version. | [L1290](../index.html#L1290) |
+| 67 | `gateways` | Partial | IPv4 and IPv6 next hops, forced-down flags, monitor routes, payload, whole-second intervals, thresholds, weights and optional upstream candidates. Optional activation of directly connected gateways. Groups require enabled members and support sticky round-robin. | Review default routes, sub-second timers and policy routing. | [L900](../index.html#L900) |
+| 68 | `ca` | Partial | Optional PEM authorities with parent-first issuer resolution. | Verify fingerprints, chains and trust. CA signing keys stay excluded. | [L2201](../index.html#L2201) |
+| 69 | `cert` | Partial | Optional base64 PEM certificates and selected private keys. | Verify key pairs and rebind services manually. | [L2201](../index.html#L2201) |
+| 70 | `virtualip` | Partial | Optional IP aliases, simple proxy ARP and CARP with VHID, advertisements and password. | Verify failover, peers, ranges, address conflicts and synchronization in isolation. | [L1701](../index.html#L1701) |
+| 71 | `bridges` | Partial | Opt-in bridges on assigned OPT ports, STP or RSTP member settings, timers, private and static ports. | Verify filtering and loops, custom port costs, priorities and mirror ports. | [L747](../index.html#L747) |
+| 72 | `laggs` | Partial | Mapped spare ports, protocol, failover primary, LACP timeout and supported hash layers. | Verify switch configuration, hardware and assignments. | [L718](../index.html#L718) |
+| 73 | `dhcrelay` | Partial | Disabled IPv4 relays with multiple mapped interfaces, a shared server list and agent option. | Check for DHCP service conflicts and CARP dependencies. | [L1738](../index.html#L1738) |
+| 74 | `schedules` | Partial | Weekly and month/day time ranges. | Verify timezone, daylight saving, date boundaries and rule associations. | [L2637](../index.html#L2637) |
+| 75 | `ifgroups` | Partial | Interface groups with assigned members and references from disabled firewall rules. Optional rules for active WireGuard, OpenVPN and IPsec groups. | Verify group ordering, tunnel membership and firewall policy. | [L1038](../index.html#L1038) |
+| 76 | `dhcrelay6` | Partial | Disabled IPv6 relays with multiple interfaces, server lists and relay agent option. | Check competing servers, interface scope and CARP dependencies. | [L1738](../index.html#L1738) |
+| 77 | `ppps` | Partial | Optional single-port WAN PPPoE, with or without one dedicated 802.1Q tag, provider, credentials and selected link settings on a clean DHCP WAN. May dial on restore. | Verify ISP settings and physical assignment. Rebuild multilink, shared trunks, reset schedules and advanced PPP settings. | [L812](../index.html#L812) |
+| 78 | `crl` | Partial | Optional base64 PEM revocation list snapshot per issuer with OpenVPN references. | Verify signature, issuer, expiry and update process. Rebuild internal issuance and revocation management. | [L2219](../index.html#L2219) |
+| 79 | `hasync` | Partial | Optional unicast firewall state synchronization over a dedicated static IPv4 OPT link. Activates on restore. | Verify physical isolation, peer trust, version, firewall rules and failover. Rebuild configuration synchronization separately. | [L1675](../index.html#L1675) |

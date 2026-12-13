@@ -309,3 +309,51 @@ def check_pools(migrate):
     exhausted=migrate(POOLS.replace('150</to>','100</to>'),base,**opts)
     assert exhausted['skipped'] and ET.fromstring(exhausted['output']).find('.//subnet4/pools') is None
     return result['output']
+
+ROUTING = """<pfsense><interfaces><wan><if>igb0</if><ipaddr>192.0.2.2</ipaddr><subnet>24</subnet>
+<enable/><blockpriv/><blockbogons/></wan></interfaces>
+<system><lb_use_sticky/></system><gateways><defaultgw4>Primary</defaultgw4>
+<gateway_item><name>Primary</name><gateway>192.0.2.1</gateway><interface>wan</interface>
+<monitor>203.0.113.22</monitor><dpinger_dont_add_static_route/><data_payload>32</data_payload>
+<interval>2000</interval><loss_interval>5000</loss_interval><time_period>60000</time_period></gateway_item>
+<gateway_item><name>Secondary</name><gateway>192.0.2.3</gateway><interface>wan</interface></gateway_item>
+<gateway_group><name>Balanced</name><item>Primary|1|address</item><item>Secondary|1|address</item></gateway_group>
+</gateways><filter><rule><type>pass</type><interface>lan</interface><source><network>lan</network></source>
+<destination><any/></destination><gateway>Balanced</gateway><descr>Balanced web</descr></rule></filter></pfsense>"""
+
+
+def check_routing(migrate):
+    base=BASE.replace('<wan>', '<wan><enable>1</enable>').replace('<OPNsense>','<OPNsense><Gateways version="1.0.0"/>')
+    staged=migrate(ROUTING,base,network=True)
+    disabled=ET.fromstring(staged['output'])
+    assert disabled.findtext('.//gateway_item/disabled')=='1' and disabled.find('.//gateway_group') is None
+    assert disabled.find('.//rule/gateway') is None and staged['skipped']
+    opts=dict(upstream=True,network=True,wanBlocks=True,enableGateways=True)
+    result=migrate(ROUTING,base,**opts)
+    assert not result['skipped'],result['skipped']
+    root=ET.fromstring(result['output'])
+    gw=root.find('.//gateway_item')
+    for k,v in dict(interval='2',loss_interval='5',time_period='60',defaultgw='1',disabled='0',
+                    monitor_noroute='1',data_length='32').items():
+        assert gw.findtext(k)==v,k
+    assert root.findtext('./interfaces/wan/blockpriv')=='1' and root.findtext('./interfaces/wan/blockbogons')=='1'
+    assert root.findall('.//gateway_item')[1].findtext('monitor_disable')=='0'
+    assert root.findtext('./gateways/gateway_group/poolopts')=='round-robin sticky-address'
+    assert root.findtext('.//rule/gateway')=='Balanced'
+    for timer in ('500','1500','30000'):
+        skipped=migrate(ROUTING.replace('>2000<','>'+timer+'<'),base)
+        output=ET.fromstring(skipped['output'])
+        assert output.find('.//gateway_item/interval') is None and output.find('.//gateway_item/loss_interval') is None
+        assert output.find('.//gateway_item/defaultgw') is None and output.find('.//wan/blockpriv') is None
+    conflict=base.replace('<Gateways version="1.0.0"/>','''<Gateways version="1.0.0"><gateway_item>
+      <name>Primary</name><interface>wan</interface><gateway>192.0.2.254</gateway>
+      <defaultgw>1</defaultgw></gateway_item></Gateways>''')
+    for policy in ('Primary','Balanced'):
+        bad=migrate(ROUTING.replace('>Balanced</gateway>','>'+policy+'</gateway>'),conflict,**opts)
+        assert ET.fromstring(bad['output']).find('.//rule/gateway') is None and bad['skipped']
+    for address in ['192.0.2.2','192.0.2.255','192.0.2.0','198.51.100.1']:
+        invalid=migrate(ROUTING.replace('192.0.2.3',address),base,**opts)
+        assert ET.fromstring(invalid['output']).find('.//gateway_group') is None
+    mixed=migrate(ROUTING.replace('192.0.2.3','2001:db8::3'),base,**opts)
+    assert ET.fromstring(mixed['output']).find('.//gateway_group') is None and mixed['skipped']
+    return result['output']

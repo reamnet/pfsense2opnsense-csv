@@ -107,6 +107,9 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="newKea"> Create missing subnets on disabled Kea services for static interfaces</label>
 <label><input type="checkbox" id="replacePool"> Replace a single untagged Dnsmasq IPv4 pool per interface</label>
 <label><input type="checkbox" id="assignVlan"> Create missing VLAN OPT assignments and preserve their enabled state</label>
+<label><input type="checkbox" id="wanBlocks"> Add source WAN private and bogon blocks (can cut off private uplinks, requires network changes)</label>
+<label><input type="checkbox" id="upstream"> Mark the source default IPv4 or IPv6 gateway as an upstream candidate (check priorities)</label>
+<label><input type="checkbox" id="enableGateways"> Enable eligible directly connected static gateways on restore for failover groups (requires network changes, can change routing)</label>
 <label><input type="checkbox" id="linkSettings"> Apply interface descriptions, MTU and MSS on matched ports</label>
 <label><input type="checkbox" id="bridging"> Create bridges between assigned OPT interfaces (can join separate networks)</label>
 <label>Optional port map for unused LAGG members and VLAN trunks<br><input id="physical" type="text" autocomplete="off" placeholder="igb2=igc2, igb3=igc3"></label>
@@ -124,6 +127,7 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="serviceSecrets"> Include Dynamic DNS passwords and SNMP read communities in plain text</label>
 </fieldset><fieldset><legend>WireGuard</legend>
 <label><input type="checkbox" id="assignWG"> Create missing WireGuard OPT assignments (never replace an assigned port)</label>
+<label><input type="checkbox" id="wgGateway"> Bind a single verified WireGuard next hop to a new OPT assignment (automatic routes must be off)</label>
 <label><input type="checkbox" id="wgRoutes"> Add automatic routes for WireGuard peers when started</label>
 <label><input type="checkbox" id="activateWG"> Start enabled WireGuard tunnels and peers on restore and turn on the service</label>
 <p>Leave WireGuard activation off for review. Enabling a VPN can establish connections as soon as the router starts.</p></fieldset>
@@ -372,12 +376,12 @@ const checklist={
   "dhcpdv6": "DHCPv6 Server · Kea DUID reservations, matching /64 suffixes, address and delegated pools, optional fixed-address exclusions, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources.",
   "dyndnses": "Dynamic DNS · Disabled os-ddclient accounts for selected providers with zone, host, interface, wildcard, TTL and optional credentials. Check provider authentication, API tokens and address detection.",
   "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, selected ICMP types, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, gateways, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
-  "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
+  "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN private and bogon blocks, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
   "ipsec": "IPsec · Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP.",
   "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
   "nat": "NAT · Disabled IPv4 and IPv6 forwards, port ranges, GRE, ESP and ICMP redirects, no-redirect exclusions, embedded pass and matching linked pass rules. Disjoint literal networks can share a port. Outbound translation, subnet 1:1 and IPv6 prefix translation. Review NAT mode, rule order, overlapping aliases, reflection and unmatched links.",
   "openvpn": "OpenVPN · Disabled TLS clients and servers with CA, certificate and revocation links, IPv4 and IPv6 networks, routes, redirect, topology, ciphers, digest, keepalive, DNS, NTP and scoped client overrides. Optional TLS keys and passwords. Review authentication, default overrides, custom directives, key directions and shared-key designs.",
-  "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, routes and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
+  "installedpackages": "Package Manager · WireGuard tunnels, keys, peers, addresses, MTU, keepalive, optional assignments, automatic routes or a single policy next hop and validated activation. Optional staged LLDP interfaces and passive protocols, Zabbix agent endpoints and timing, Net-SNMP metadata and IPv4 listeners. Review WireGuard policy, DNS and default routes. Install plugins first. Rebuild encryption, custom checks, access controls and other packages.",
   "rrddata": "RRD Data · Separate per-graph RRDtool XML downloads for supported dumps up to 64 MiB expanded each. Archive separately from the router restore.",
   "cron": "Scheduled Tasks · Disabled proposals for known bogon, alias and package refresh jobs with simple schedules. Verify equivalent actions. Custom shell commands are excluded.",
   "syslog": "Syslog · Disabled UDP destinations with IPv4 or IPv6 literals, names, ports, RFC 3164 or RFC 5424 and application filters for supported categories. Review logging scope, service names, authentication and system categories, binding, facilities and severity levels.",
@@ -388,7 +392,7 @@ const checklist={
   "shaper": "Traffic Shaper · Disabled pipe proposals from absolute ALTQ bandwidth and weighted queues. Separate dummynet match rules can target imported limiters. Rebuild ALTQ-specific policies and verify scheduler behavior.",
   "vlans": "VLANs · 802.1Q tags and priorities on mapped parents. Optional creation of missing OPT assignments with the source enabled state and a dedicated VLAN for PPPoE. Check trunk and switch settings.",
   "wol": "Wake-on-LAN · Saved MAC entries on mapped interfaces with os-wol installed.",
-  "gateways": "Disabled IPv4 and IPv6 next hops, forced-down flags, selected monitor parameters, weights, thresholds and failover groups. Review active status, default routes and policy routing.",
+  "gateways": "IPv4 and IPv6 next hops, forced-down flags, monitor routes, payload, whole-second intervals, thresholds, weights and optional upstream candidates. Optional activation of directly connected gateways. Groups require enabled members and support sticky round-robin. Review default routes, sub-second timers and policy routing.",
   "ca": "Optional PEM authorities with parent-first issuer resolution. Verify fingerprints, chains and trust. CA signing keys stay excluded.",
   "cert": "Optional base64 PEM certificates and selected private keys. Verify key pairs and rebind services manually.",
   "virtualip": "Optional IP aliases, simple proxy ARP and CARP with VHID, advertisements and password. Verify failover, peers, ranges, address conflicts and synchronization in isolation.",
@@ -470,6 +474,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     const nodes=src.querySelectorAll(':scope > '+selector);
     const entries=Array.from(nodes.entries());
     (order?order(entries):entries).forEach(([i,n])=>{
+      if(title==='WireGuard next hop'&&(!wgAssigned(n.parentElement)||!n.textContent.trim()||n.textContent.trim()==='none')) return;
       if(title.startsWith('Kea ')&&!n.childElementCount&&!n.textContent.trim()&&n.nodeName!=='staticmap') return;
       if(title==='IPv6 interface'&&dynamic6.includes(n.parentElement)) return;
       if(title==='Link settings'&&(wgAssigned(n)||!['mtu','mss','descr'].some(k=>get(n,k)))) return;
@@ -625,6 +630,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     check(wgTunnels.every(t=>!wgActive(t)||wgLinks.has(get(t,'name'))),
       'An enabled tunnel could not be mapped. Import disabled to review the skipped tunnel.');
   }
+  const plannedRoutes=new Map();
   for(const tunnel of wgTunnels){
     const name=get(tunnel,'name'),server=wgLinks.get(name);
     if(!server) continue;
@@ -658,6 +664,15 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     if(opts.wgRoutes&&complete){
       check(!peers.some(n=>get(wgImported.get(n),'tunneladdress').split(',').some(c=>c.endsWith('/0'))),
         'Automatic WireGuard routes would change the default route. Leave them off and set up policy routing manually.');
+      for(const n of peers){
+        if(!wgActive(n)) continue;
+        for(const entry of get(wgImported.get(n),'tunneladdress').split(',')){
+          const [ip,bits]=entry.split('/'),route=networkAddress(ip,bits)+'/'+bits;
+          check(!plannedRoutes.has(route)||plannedRoutes.get(route)===server,
+            'Two imported WireGuard tunnels claim the same automatic route. Leave automatic routes off and review peers.');
+          plannedRoutes.set(route,server);
+        }
+      }
       ensure(server,'disableroutes').textContent='0';
     }
     const id=assignments.find(n=>get(n,'if')===name)?.nodeName;
@@ -871,20 +886,54 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     for(const [k,v] of Object.entries(data)) ensure(dest,k).textContent=v;
     return [id+' · '+Object.keys(data).join(', '),Object.keys(data).join(' ')];
   });
-  const gateways=model(op,'Gateways');
+  for(const key of ['blockpriv','blockbogons']) record('interfaces > wan > '+key,'WAN '+key,n=>{
+    opt();
+    requireOpt('wanBlocks','WAN private and bogon blocks');
+    const wan=child(interfaces,'wan');
+    check(device('wan')&&flag(n.parentElement,'enable')==='1'&&flag(n.parentElement,key)==='1'&&
+      ['','1','yes','on','true'].includes(n.textContent.trim()),'check source WAN and blocking options');
+    ensure(wan,key).textContent='1';
+    used.add(n);
+    return ['WAN · check upstream reachability before restoring',''];
+  });
+  const gateways=model(op,'Gateways'),newGateways=new Map(),gatewayReviews=new Set();
   record('gateways > gateway_item','Gateway',n=>{
     const name=get(n,'name'),id=get(n,'interface'),gateway=get(n,'gateway');
     check(device(id)&&/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(name)&&isIP(gateway),'requires named IP next hop and assigned interface');
-    check(!children(gateways,'gateway_item').some(v=>get(v,'gateway')===gateway),'duplicate next hop');
+    const family=ipv4(gateway)?'inet':'inet6';
+    check(!wgInterfaces.has(id)||get(child(interfaces,id),'enable')==='1','WireGuard gateway requires an active tunnel assignment');
+    check(!child(child(interfaces,id),'enable')||flag(child(interfaces,id),'enable')==='1','destination gateway interface disabled');
+    check(!get(n,'ipprotocol')||get(n,'ipprotocol')===family,'gateway address family mismatch');
+    check(!children(gateways,'gateway_item').some(v=>get(v,'gateway')===gateway||
+      family==='inet6'&&ip6(get(v,'gateway'))===ip6(gateway)),'duplicate next hop');
+    check(!children(child(root,'gateways'),'gateway_group').some(v=>get(v,'name')===name),'name conflicts with a gateway group');
     const fields={name,interface:id,gateway,ipprotocol:ipv4(gateway)?'inet':'inet6',disabled:'1',monitor_disable:'1',descr:get(n,'descr')};
     const monitor=get(n,'monitor');
-    if(monitor&&isIP(monitor)&&ipv4(monitor)===ipv4(gateway)){
+    if(monitor){
+      check(isIP(monitor)&&ipv4(monitor)===ipv4(gateway),'invalid monitoring address or address family');
+      const noRoute=flag(n,'dpinger_dont_add_static_route')==='1';
+      check(!children(gateways,'gateway_item').some(v=>get(v,'monitor')===monitor&&
+        (!noRoute||get(v,'monitor_noroute')!=='1')),'monitor address already has a host route');
       fields.monitor=monitor;
       fields.monitor_disable=flag(n,'monitor_disable');
+      if(noRoute) fields.monitor_noroute='1';
     }
-    for(const k of ['weight','interval','loss_interval','time_period','data_length']){
-      if(positive(get(n,k),k==='weight'?10:2147483647)) fields[k]=get(n,k);
+    if(positive(get(n,'weight'),10)) fields.weight=get(n,'weight');
+    // pfSense stores these three durations in milliseconds. OPNsense dpinger uses integer seconds.
+    const timers={},defaults={interval:1,loss_interval:4,time_period:60};
+    let timingReview=false;
+    for(const key of Object.keys(defaults)){
+      const value=get(n,key);
+      if(!value) continue;
+      if(!positive(value)||+value%1000) timingReview=true;
+      else timers[key]=String(+value/1000);
     }
+    const timing={...defaults,...timers};
+    if(+timing.time_period<2*(+timing.interval + +timing.loss_interval)) timingReview=true;
+    if(!timingReview) Object.assign(fields,timers);
+    else gatewayReviews.add(name);
+    const payload=get(n,'data_payload')||get(n,'data_length');
+    if(positive(payload,65507)) fields.data_length=payload;
     for(const prefix of ['latency','loss']){
       const low=get(n,prefix+'low'),high=get(n,prefix+'high');
       if(positive(low)&&positive(high,prefix==='loss'?100:2147483647)&&+low<+high){
@@ -893,8 +942,23 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     }
     if(flag(n,'nonlocalgateway')==='1') fields.fargw='1';
     if(child(n,'force_down')) fields.force_down=flag(n,'force_down');
-    insert(gateways,'gateway_item',fields,['name']);
-    return [name+' via '+gateway+' · disabled',Object.keys(fields).filter(k=>!['disabled','monitor_disable','fargw'].includes(k)).join(' ')+(fields.fargw?' nonlocalgateway':'')];
+    newGateways.set(name,insert(gateways,'gateway_item',fields,['name']));
+    if(fields.monitor_noroute) mark(n,'dpinger_dont_add_static_route');
+    if(fields.data_length&&get(n,'data_payload')) mark(n,'data_payload');
+    const keys=Object.keys(fields).filter(k=>!['disabled','monitor_noroute','fargw'].includes(k)&&
+      (k!=='monitor_disable'||monitor)&&(k!=='data_length'||!get(n,'data_payload')));
+    return [name+' via '+gateway+' · disabled'+(timingReview?' · review probe timers, using target defaults':''),keys.join(' ')+(fields.fargw?' nonlocalgateway':'')];
+  });
+  for(const [key,family] of [['defaultgw4','inet'],['defaultgw6','inet6']]) record('gateways > '+key,'Upstream gateway',n=>{
+    requireOpt('upstream','upstream gateway candidates');
+    const name=n.textContent.trim(),node=newGateways.get(name);
+    check(node&&children(n.parentElement,key).length===1&&get(node,'ipprotocol')===family&&
+      get(node,'force_down')!=='1'&&!children(n.parentElement,'gateway_item').some(g=>get(g,'name')===name&&flag(g,'disabled')==='1')&&
+      !children(gateways,'gateway_item').some(g=>get(g,'defaultgw')==='1'&&(get(g,'ipprotocol')||'inet')===family),
+      'requires a new eligible gateway and no existing upstream of this family, review route priority');
+    ensure(node,'defaultgw').textContent='1';
+    used.add(n);
+    return [name+' · upstream candidate, verify priority',''];
   });
   function gatewayMatches(name,ip,id){
     const candidates=children(gateways,'gateway_item').filter(g=>get(g,'name')===name);
@@ -902,6 +966,35 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     return candidates.length===1&&source.length<=1&&(!id||get(candidates[0],'interface')===id)&&
       (get(candidates[0],'ipprotocol')||'inet')===(ipv4(ip)?'inet':'inet6')&&
       (!source.length||['interface','gateway'].every(k=>get(source[0],k)===get(candidates[0],k)));
+  }
+  if(opts.wgGateway){
+    for(const key of ['gateway','gatewayv6']) record('interfaces > * > '+key,'WireGuard next hop',n=>{
+      const assignment=n.parentElement,id=assignment.nodeName,tunnel=get(assignment,'if');
+      const server=wgLinks.get(tunnel),name=n.textContent.trim(),gateway=newGateways.get(name);
+      const ip=get(gateway,'gateway'),v4=key==='gateway';
+      check(wgInterfaces.has(id)&&server&&get(server,'disableroutes')==='1'&&!opts.wgRoutes,
+        'requires a new WireGuard OPT assignment with automatic routes off');
+      const links=['gateway','gatewayv6'].map(k=>get(assignment,k)).filter(v=>v&&v!=='none');
+      check(links.length===1&&gateway&&isIP(ip)&&ipv4(ip)===v4&&gatewayMatches(name,ip,id)&&
+        get(gateway,'force_down')!=='1'&&!children(child(src,'gateways'),'gateway_item').some(g=>get(g,'name')===name&&flag(g,'disabled')==='1'),
+        'requires a single new, usable next hop for the tunnel');
+      const contains=entry=>{
+        const [addr,bits]=entry.split('/');
+        return ipv4(addr)===v4&&networkAddress(ip,bits)===networkAddress(addr,bits);
+      };
+      const own=get(server,'tunneladdress').split(',');
+      const matches=wgPeers.filter(peer=>get(peer,'tun')===tunnel&&wgActive(peer));
+      check(own.some(contains)&&own.every(entry=>{
+        const addr=entry.split('/')[0];
+        return ipv4(addr)!==v4||(v4?addr!==ip:ip6(addr)!==ip6(ip));
+      })&&
+        matches.every(peer=>wgImported.has(peer))&&matches.filter(peer=>
+          get(wgImported.get(peer),'tunneladdress').split(',').some(contains)).length===1,
+        'next hop must be on the tunnel subnet, distinct from the local address and covered by one enabled peer');
+      ensure(server,'gateway').textContent=ip;
+      used.add(n);
+      return [id+' · '+name+' bound to tunnel, gateway disabled, verify return route',''];
+    });
   }
   record('system > dnsserver','Resolver',n=>{
     requireOpt('identity','system identity');
@@ -1228,20 +1321,64 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       return [(v6?'['+hostname+']':hostname)+':'+p+' · disabled, '+(fields.program?'check application filters':'verify all-log scope'),''];
     });
   }
+  // Group validation asks OPNsense for enabled members. Activate only after interfaces have been mapped.
+  if(opts.enableGateways) record('gateways > gateway_item','Gateway activation',n=>{
+    opt();
+    const name=get(n,'name'),node=newGateways.get(name),id=get(n,'interface');
+    const iface=child(interfaces,id),origin=child(child(src,'interfaces'),id);
+    const ip=get(node,'gateway'),v4=ipv4(ip),addrKey=v4?'ipaddr':'ipaddrv6',prefixKey=v4?'subnet':'subnetv6';
+    const addr=get(iface,addrKey),bits=get(iface,prefixKey);
+    check(node&&origin&&flag(n,'disabled')!=='1'&&flag(n,'dynamic')!=='1'&&flag(n,'action_disable')!=='1'&&
+      get(node,'force_down')!=='1'&&get(node,'fargw')!=='1'&&!wgAssigned(origin)&&
+      flag(origin,'enable')==='1'&&flag(iface,'enable')==='1'&&!gatewayReviews.has(name),
+      'requires an enabled source, matched active interface and supported monitoring settings');
+    check(addr===get(origin,addrKey)&&bits===get(origin,prefixKey)&&cidr(addr+'/'+bits)&&ipv4(addr)===v4&&
+      positive(bits,v4?31:127)&&networkAddress(addr,bits)===networkAddress(ip,bits)&&
+      !Array.from(interfaces.children).some(link=>v4?get(link,addrKey)===ip:ip6(get(link,addrKey))===ip6(ip)),
+      'requires a distinct on-link next hop and matching static address');
+    if(v4&&+bits<31){
+      const start=numeric(networkAddress(addr,bits));
+      check(numeric(ip)>start&&numeric(ip)<start+2**(32-bits)-1,'network or broadcast gateway');
+    }
+    check(!children(child(root,'virtualip'),'vip').some(v=>get(v,'subnet')===ip),'next hop conflicts with a local virtual address');
+    const index=added.findIndex(line=>line.startsWith('Gateway #')&&line.includes(' · '+name+' via '));
+    if(index>=0) added[index]=added[index].replace(' · disabled',' · enabled');
+    ensure(node,'disabled').textContent='0';
+    ensure(node,'monitor_disable').textContent=flag(n,'monitor_disable');
+    return [name+' · enabled on restore, check default route and monitoring','disabled monitor_disable'];
+  });
+  function policyFamily(name){
+    const matches=children(gateways,'gateway_item').filter(g=>get(g,'name')===name);
+    if(matches.length!==1) return '';
+    const ip=get(matches[0],'gateway');
+    return isIP(ip)&&gatewayMatches(name,ip)?(ipv4(ip)?'inet':'inet6'):'';
+  }
+  const groupFamilies=new Map();
   const groupRoot=child(root,'gateways')||(root&&src.querySelector(':scope > gateways > gateway_group')?append(root,'gateways'):null);
   record('gateways > gateway_group','Gateway group',n=>{
     const name=get(n,'name'),trigger=get(n,'trigger')||'down';
     check(groupRoot&&/^[a-z0-9_]{1,31}$/i.test(name)&&['down','downloss','downlatency','downlosslatency'].includes(trigger),'check group model, name or trigger');
     const fields={name,trigger,descr:get(n,'descr')};
-    const members=children(n,'item');
+    const members=children(n,'item'),seen=new Set();
+    check(!children(gateways,'gateway_item').some(g=>get(g,'name')===name),'group name conflicts with a gateway');
+    let family;
     for(const member of members){
-      const [gw,tier,vip]=member.textContent.trim().split('|');
-      check(/^[1-5]$/.test(tier)&&(!vip||vip==='address')&&children(gateways,'gateway_item').some(g=>get(g,'name')===gw),'unmapped gateway, tier or custom virtual IP');
+      const [gw,tier,vip,...extra]=member.textContent.trim().split('|'),current=policyFamily(gw);
+      check(children(gateways,'gateway_item').some(g=>get(g,'name')===gw&&get(g,'disabled')!=='1'),
+        'gateway groups require enabled members, verify next hops and enable eligible gateways or import the group later');
+      check(!extra.length&&/^[1-5]$/.test(tier)&&(!vip||vip==='address')&&current&&(!family||family===current)&&!seen.has(gw),
+        'conflicting gateway, family, tier or custom virtual IP');
+      seen.add(gw);
+      family=current;
       const key=tier==='1'?'item':'item'+tier;
       fields[key]=fields[key]?fields[key]+','+gw:gw;
     }
     check(fields.item,'requires tier 1 members');
+    const sticky=child(src,'system');
+    if(flag(sticky,'lb_use_sticky')==='1'&&Object.keys(fields).some(k=>k.startsWith('item')&&fields[k].includes(',')))
+      fields.poolopts='round-robin sticky-address';
     insert(groupRoot,'gateway_group',fields,['name']);
+    groupFamilies.set(name,family);
     members.forEach(v=>used.add(v));
     return [name+' · check monitoring and failover','name trigger descr'];
   });
@@ -2776,7 +2913,17 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
         'type sched gateway allowopts nopfsync disablereplyto vlanprio vlanprioset dscp statetype statepolicy floating quick icmptype tcpflags1 tcpflags2 tcpflags_any dnpipe pdnpipe '+limits.join(' '));
       const sched=get(n,'sched'),gateway=get(n,'gateway');
       check(!sched||children(child(root,'schedules'),'schedule').some(s=>get(s,'name')===sched),'unresolved schedule (sched)');
-      check(!gateway||children(gateways,'gateway_item').some(g=>get(g,'name')===gateway)||children(groupRoot,'gateway_group').some(g=>get(g,'name')===gateway),'unresolved policy gateway');
+      if(gateway){
+        const groups=children(groupRoot,'gateway_group').filter(g=>get(g,'name')===gateway);
+        const sourceGroups=children(child(src,'gateways'),'gateway_group').filter(g=>get(g,'name')===gateway);
+        let family=policyFamily(gateway);
+        if(groups.length||sourceGroups.length){
+          check(!family&&groups.length===1&&sourceGroups.length<=1,'ambiguous policy gateway group');
+          const members=['item','item2','item3','item4','item5'].flatMap(k=>get(groups[0],k).split(',').filter(Boolean));
+          family=sourceGroups.length?groupFamilies.get(gateway):members.length&&members.every(m=>policyFamily(m)===ipprotocol)?ipprotocol:'';
+        }
+        check(family===ipprotocol,'unresolved policy gateway or address family mismatch');
+      }
       const extras=Array.from(n.children).filter(c=>!allowed.split(' ').includes(c.nodeName)&&
         !['disabled','tracker','id','created','updated','associated-rule-id'].includes(c.nodeName)&&
         !(c.nodeName==='statetype'&&['','keep state'].includes(c.textContent)) &&

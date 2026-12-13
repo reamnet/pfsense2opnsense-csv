@@ -298,12 +298,12 @@ with sync_playwright() as pw:
     dual_target=destination.replace('</interfaces>',"""<opt1><if>igc4</if></opt1><opt2><if>igc5</if></opt2></interfaces>
        <gateways/><laggs version="1.0.0"/><bridges version="1.0.0"/>""").replace('</Firewall>','<Alias version="1.0.1"/></Firewall>')
     dual=migrate(dual_source,dual_target,identity=True,network=True,kea4=True,bridging=True,physical='igb2=igc2, igb3=igc3')
-    assert not dual['skipped'],dual['skipped']
+    assert len(dual['skipped'])==1 and 'enabled members' in dual['skipped'][0],dual['skipped']
     root=ET.fromstring(dual['output'])
     for path,expected in {
         'interfaces/lan/ipaddrv6':'2001:db8::1','.//Filter/rules/rule/ipprotocol':'inet6',
         './/aliases/alias/content':'2001:db8::4\n10.0.0.20','.//unboundplus/hosts/host/rr':'AAAA',
-        'gateways/gateway_group/item':'GW6','staticroutes/route/gateway':'GW6',
+        'staticroutes/route/gateway':'GW6',
         'system/dnsserver':'192.0.2.20','system/timeservers':'pool.ntp.org',
         'laggs/lagg/lacp_fast_timeout':'1','laggs/lagg/lagghash':'l2,l3',
         'bridges/bridged/enablestp':'1','bridges/bridged/stp':'opt1,opt2','bridges/bridged/private':'opt2',
@@ -343,6 +343,21 @@ with sync_playwright() as pw:
         assert root.findtext('interfaces/opt1/if')=='wg0' and root.find('interfaces/opt1/ipaddr') is None
         for field,expected in [('psk',psk),('serveraddress','vpn.example.org'),('serverport','51000'),('keepalive','25')]:
             assert peer.findtext(field)==expected
+    hop_src = assigned.replace('10.1.0.2</address>', '10.66.0.2</address>').replace(
+        '</opt1>', '<gateway>PeerNext</gateway></opt1>').replace('</pfsense>', """<gateways>
+        <gateway_item><name>PeerNext</name><gateway>10.66.0.2</gateway><interface>opt1</interface></gateway_item>
+        </gateways></pfsense>""")
+    hop_opts = dict(keys=True,assignWG=True,wgGateway=True,activateWG=True)
+    hop_result = migrate(hop_src,wg_target,**hop_opts)
+    hop_tree = ET.fromstring(hop_result['output'])
+    assert hop_tree.findtext('.//servers/server/gateway')=='10.66.0.2',hop_result['skipped']
+    assert hop_tree.findtext('.//servers/server/disableroutes')=='1'
+    assert hop_tree.findtext('.//gateway_item/disabled')=='1'
+    for incompatible in [hop_src.replace('10.66.0.2</gateway>',ip+'</gateway>') for ip in ['10.66.0.1','10.66.0.3','10.0.0.5']]:
+        bad=migrate(incompatible,wg_target,**hop_opts)
+        assert ET.fromstring(bad['output']).find('.//servers/server/gateway') is None
+    auto=migrate(hop_src,wg_target,wgRoutes=True,**hop_opts)
+    assert ET.fromstring(auto['output']).find('.//servers/server/gateway') is None
     occupied = wg_target.replace('</interfaces>', '<opt1><if>em4</if><ipaddr>10.32.0.1</ipaddr></opt1></interfaces>')
     root = ET.fromstring(migrate(assigned, occupied, network=True, keys=True, assignWG=True)['output'])
     assert root.findtext('interfaces/opt1/if')=='em4'
@@ -605,7 +620,7 @@ with sync_playwright() as pw:
     if os.environ.get('OPNSENSE_MODELS'):
         from model_check import check_models
         check_models(os.environ['OPNSENSE_MODELS'], [
-            *extended, original_merge, merged['output'], migrated['output'], secure['output'], dual['output'],home_kea['output'],home_dns['output'],rules['output'],extra['output'],svc['output'],routes['output']
+            *extended, hop_result['output'], original_merge, merged['output'], migrated['output'], secure['output'], dual['output'],home_kea['output'],home_dns['output'],rules['output'],extra['output'],svc['output'],routes['output']
         ])
     server.shutdown()
     browser.close()

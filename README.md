@@ -44,6 +44,17 @@ Portshift has partial XML mappings in 24 of the 26 pfSense backup menu areas. Th
 - **Unbound settings** can change DNS validation, hardening, registration and cache behavior independently of host publication. Review port, bindings, DNSSEC trust anchors and forwarding separately. Test local and public names, including validation failures, before cutover.
 - **VPNs and trust** require a separate activation review. Check every OpenVPN server and client override together, including block rules and pushed routes. Recreate default overrides manually. Missing or mismatched required revocation lists cause the VPN profile to be skipped. Imported lists are static snapshots. The app checks PEM formatting and references only. Verify signatures, issuer, validity dates and revocations independently, then arrange updates before enabling a VPN. Review IPsec peer detection timers and actions with the other endpoint.
 
+### Gateways and failover groups
+
+The converter stages new gateways disabled. OPNsense requires enabled gateway members for groups. Choose one of these workflows.
+
+1. Import the gateways, review them in isolation and enable the intended members. Export a fresh target backup. Run the conversion again using the group and rule sections. Existing members must match the source name, address and interface.
+2. For a single import on an isolated target, select network changes and **Enable eligible directly connected static gateways**. This can change routing immediately on restore. The converter checks for a matching static subnet, enabled interfaces and a distinct on-link address. It leaves forced-down, dynamic, off-link and WireGuard gateways disabled. Review the report for skipped members and rules.
+
+The separate upstream option marks a newly imported default gateway as a candidate only when no existing upstream for that family is present. Verify actual priority, connected routes, provider requirements and the router's chosen default after restoration. Use the WAN private and bogon blocking option only when the uplink should reject those sources. A management or provider network using private addresses could become unreachable.
+
+pfSense probe, loss and averaging intervals are milliseconds. OPNsense dpinger takes integer seconds. If any interval requires rounding or the averaging period is too short, the converter leaves all three at target defaults for review and skips automatic gateway activation. Latency thresholds stay in milliseconds. Check the monitor host route and probe payload separately.
+
 ### Checking a revocation list
 
 Export the public issuer certificate and the restored revocation list in PEM format from the isolated target. Compare the issuer certificate fingerprint with an independent trusted copy. With OpenSSL installed, run the following locally using those two files.
@@ -96,7 +107,8 @@ Select network changes and dynamic IPv6 together to transfer WAN DHCPv6 or SLAAC
 1. Include package data on pfSense. For an assigned tunnel, the converter uses the interface IPs and MTU in preference to stale package addresses. Otherwise it reads the package address rows. Select key import to create tunnel instances and link peers.
 2. Start with a disabled import. Compare interface assignments, public keys, listen ports, endpoint names, allowed networks, peer links, keepalive and MTU. Optional OPT creation leaves occupied ports alone. A new assignment for a disabled tunnel needs manual enablement.
 3. Automatic routes and activation are separate choices. Automatic routing refuses default prefixes. Review overlapping prefixes, policy routing and DNS manually. Activation requires browser X25519 support to verify each active tunnel key pair, all its peers to map and at least one enabled peer. A source service explicitly marked off stays off for those imports.
-4. Activation can start a VPN immediately. Check WAN and tunnel rules, forwarding, NAT and return routes. Verify the handshake and test traffic in both directions before cutover. See the [isolated tunnel test](LAB-VALIDATION.md).
+4. To bind a WireGuard policy next hop, use a new active OPT assignment with key import and activation. Select the next-hop option and leave automatic routes off. The source interface needs one static gateway on the tunnel subnet covered by exactly one enabled peer. The converter binds the address on the WireGuard instance and leaves the gateway object disabled. Review and enable it separately. Check the endpoint route before routing clients over the VPN.
+5. Activation can start a VPN immediately. Check WAN and tunnel rules, forwarding, NAT and return routes. Verify the handshake and test traffic in both directions before cutover. See the [isolated tunnel test](LAB-VALIDATION.md).
 
 ### OpenVPN and IPsec
 
