@@ -618,3 +618,41 @@ def check_nat_algorithms(migrate):
             '<nat>','<aliases><alias><name>LabPool</name><type>host</type><address>192.0.2.16 192.0.2.17</address></alias></aliases><nat>')
         assert len(rules(migrate(alias,base)))==(4 if algorithm.startswith('round-robin') else 3)
     return result['output']
+
+
+FLOATING = """<pfsense><filter><rule><type>block</type><floating>yes</floating><interface>any</interface>
+<direction>any</direction><ipprotocol>inet46</ipprotocol><protocol>tcp/udp</protocol>
+<source><any/></source><destination><any/><port>7654</port></destination><descr>Test block</descr></rule>
+<rule><type>pass</type><interface>lan</interface><protocol>udp</protocol><statetimeout>220</statetimeout>
+<source><network>lan</network></source><destination><address>192.0.2.9</address><port>123</port></destination></rule>
+<rule><type>pass</type><interface>lan</interface><protocol>tcp/udp</protocol><statetimeout>90</statetimeout>
+<source><network>lan</network></source><destination><address>192.0.2.10</address><port>53</port></destination></rule>
+</filter></pfsense>"""
+
+
+def check_floating(migrate):
+    def rules(result):
+        return ET.fromstring(result['output']).findall('.//Filter/rules/rule')
+    no=migrate(FLOATING,BASE)
+    assert len(rules(no))==2 and no['skipped']
+    yes=migrate(FLOATING,BASE,floatingAll=True)
+    assert not yes['skipped'],yes['skipped']
+    all_if,udp,both=rules(yes)
+    assert not all_if.findtext('interface') and all_if.findtext('direction')=='any'
+    assert all_if.findtext('quick')=='0' and all_if.findtext('action')=='block'
+    assert all(r.findtext('enabled')=='0' for r in rules(yes))
+    assert udp.find('statetimeout') is None and udp.findtext('udp-multiple')=='220'
+    assert both.findtext('statetimeout')==both.findtext('udp-multiple')=='90'
+    for a,b in [('<floating>yes</floating>',''),('<interface>any</interface>',''),
+                ('>any</interface>','>lan,any</interface>'),('<direction>any</direction>',''),
+                ('>220<','>0<'),('>220<','>2147483648<'),('>udp<','>any<')]:
+        bad=migrate(FLOATING.replace(a,b),BASE,floatingAll=True)
+        assert len(rules(bad))==2 and bad['skipped'],(a,b)
+    single=migrate(FLOATING.replace('>any</interface>','>lan</interface>'),BASE)
+    assert any('priority' in item for item in single['added'])
+    empty=migrate(FLOATING.replace('>any</interface>','></interface>'),BASE,floatingAll=True)
+    assert len(rules(empty))==3 and not rules(empty)[0].findtext('interface')
+    sample='<pfsense><nat>'+forward('','192.168.1.13').replace('</rule>','<natreflection>default</natreflection></rule>')+'</nat></pfsense>'
+    assert not migrate(sample,BASE)['skipped']
+    assert migrate(sample.replace('default','enable'),BASE)['skipped']
+    return yes['output']

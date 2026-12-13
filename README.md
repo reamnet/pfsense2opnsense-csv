@@ -76,6 +76,10 @@ Check the verification result, validity window and expected revoked serial numbe
 
 ### Firewall and traffic policies
 
+Select **Stage disabled floating firewall rules for all interfaces** only after reviewing the target interfaces. A floating rule with an explicit `any` or empty interface field and a direction becomes an unbound rule, including any newly assigned interface. Missing interfaces and mixed lists such as `lan,any` are rejected. Single-interface floating rules need a priority review because [OPNsense groups rules by scope](https://github.com/opnsense/core/blob/26.7/src/opnsense/mvc/app/models/OPNsense/Firewall/FieldTypes/FilterRuleField.php).
+
+The [pfSense filter generator](https://github.com/pfsense/pfsense/blob/master/src/etc/inc/filter.inc) uses one state timeout field. UDP rules now set `udp-multiple`. TCP and SCTP use `statetimeout`. TCP/UDP rules set both. A timeout for all protocols needs manual setup because the other protocol timeout has no matching field. An explicit default reflection choice inherits the target NAT policy. NAT plus proxy requires manual setup.
+
 The optional **hybrid outbound NAT** switch keeps automatic translations and permits staged manual rules. It requires network changes, hybrid mode in the source and an automatic target with no existing outbound rules, including disabled ones. The converter preserves a different destination mode. Review automatic rules and any exclusions together before enabling translations.
 
 For an explicit dual-stack outbound rule with interface addresses, check both disabled entries. A literal address can determine the family when the source omits it. With no explicit family or literal address, check whether an additional IPv6 rule is needed. Aligned static translation pools can transfer with the default algorithm. Rebuild custom pool algorithms, source hash keys and endpoint-independent NAT separately. Check rules referring to `(self)` against all addresses on the new firewall.

@@ -105,6 +105,7 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="kea4"> Use Kea for DHCPv4 (CSV needs interface and a destination subnet)</label>
 <label><input type="checkbox" id="hybridNat"> Set hybrid outbound NAT on a clean automatic destination (keeps automatic rules, requires network changes)</label>
 <label><input type="checkbox" id="matchShaper"> Stage simple one-way floating match rules as disabled traffic shaper rules</label>
+<label><input type="checkbox" id="floatingAll"> Stage disabled floating firewall rules for all interfaces (includes new destination interfaces)</label>
 <label><input type="checkbox" id="vpnGroups"> Stage disabled rules for active VPN groups (review all target tunnels)</label>
 <label><input type="checkbox" id="stateSync"> Activate unicast pfsync on restore (network changes and a dedicated, isolated OPT link required, sends firewall states in cleartext)</label>
 <label><input type="checkbox" id="ha"> Import CARP identities and passwords, and proxy ARP (isolated targets only)</label>
@@ -404,7 +405,7 @@ const checklist={
   "dhcpd": "DHCP Server · IPv4 reservations, pools, leases, DNS, gateway, NTP and boot settings. Dnsmasq can replace one plain pool. Kea supports client IDs, host and subnet options, optional numbered options and splitting ranges around fixed addresses. Optional static ARP pins individual MAC reservations. Review restricted pools, existing client ID policy and bindings.",
   "dhcpdv6": "DHCPv6 Server · Kea DUID reservations, matching /64 suffixes, address and delegated pools, optional fixed-address exclusions, leases, DNS and search domains. Disabled router advertisements include modes, timers, priorities and DNS. Review dynamic prefixes, routes and CARP sources.",
   "dyndnses": "Dynamic DNS · Disabled os-ddclient accounts for 21 service identifiers, normalized hostnames, zones, interfaces, wildcard, TTL and optional credentials. Optional IPv6 detection via ipify for ten providers. Review provider support, record types, tokens, account permissions and address detection before activation.",
-  "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, explicit floating interfaces, firewall self, named ICMP and ICMPv6 types, IP-in-IP, IPv6 encapsulation, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, verified gateway references, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
+  "filter": "Firewall Rules · Disabled IPv4, IPv6 and dual-stack rules, mapped interfaces and groups, floating interfaces with optional all-interface scope, TCP and UDP state timeouts, firewall self, named ICMP and ICMPv6 types, IP-in-IP, IPv6 encapsulation, AH, IGMP, PIM, OSPF, CARP, pfsync, SCTP without ports, states, limits, TCP flags, tags, schedules, verified gateway references, limiters, DSCP, VLAN priority, no-sync and disable-reply-to. Review rule order, implicit access, policy routing and advanced options.",
   "interfaces": "Interfaces · Optional static IPv4 and IPv6, gateway links, WAN private and bogon blocks, WAN DHCP or single-port PPPoE, SLAAC, DHCPv6 prefix hints, prefix-only requests and tracked assignments, descriptions, MTU and MSS. Physical ports come from the target. Verify DUID, ISP requirements, port roles and gateway status.",
   "ipsec": "IPsec · Disabled fixed-peer IKE connections, ESP tunnel selectors, AES proposals, identities, certificate links, optional PSKs, MOBIKE, forced encapsulation, DPD delay and IKEv1 timeout, rekey timers, start, close and dead-peer actions. Verify activation, routing, lifetimes, NAT, DPD and EAP.",
   "dnshaper": "Limiters · Disabled fixed-rate pipes, queue limits, delays, buckets, host masks, schedulers, CoDel and FQ-CoDel settings, weighted queues, selected firewall links and optional one-way floating match classifiers. Review NAT stage, ordering, schedules, masks, PIE parameters and latency.",
@@ -3015,7 +3016,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
         const [ext,bits]=external.split('/');
         check(isAddress(ext)&&bits===prefix&&(!bits||cidr(external)),'1:1 NAT requires equal-sized networks');
         if(prefix) check([addr,ext].every(v=>ipprotocol==='inet'?networkAddress(v,prefix)===v:ip6(networkAddress(v,prefix))===ip6(v)),'verify subnet boundaries');
-        const reflect=get(n,'natreflection');
+        const reflect=get(n,'natreflection')==='default'?'':get(n,'natreflection');
         check(['','enable','disable','purenat'].includes(reflect),'unsupported reflection mode');
         Object.assign(fields,{type:'binat',external,natreflection:reflect==='purenat'?'enable':reflect});
         keys+=' external natreflection';
@@ -3116,6 +3117,13 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
     for(const key of limits){
       const v=get(n,key);
       if(!v) continue;
+      if(key==='statetimeout'){
+        check(positive(v)&&statetype!=='none'&&['tcp','udp','TCP/UDP','sctp'].includes(protocol),
+          'state timeout needs TCP, UDP, TCP/UDP or SCTP, review other protocol timeouts');
+        if(protocol!=='udp') fields.statetimeout=v;
+        if(protocol==='udp'||protocol==='TCP/UDP') fields['udp-multiple']=v;
+        continue;
+      }
       check(positive(v,key==='max-src-conn-rate'?4294967:2147483647)&&statetype!=='none'&&
         (tcp||['max','max-src-nodes','max-src-states'].includes(key)),'unsupported state limit '+key);
       fields[key]=v;
@@ -3210,7 +3218,14 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       const groupRule=!nat&&bindings.some(name=>vpnGroups.has(name));
       if(!nat&&bindings.some(name=>['WireGuard','wireguard','openvpn','enc0'].includes(name)&&!vpnGroups.has(name)))
         throw Error('requires VPN group import and a registered destination VPN service, check tunnel membership');
-      const id=bindings.map(name=>nat?name:vpnGroups.get(name)||name).join(',');
+      const all=!nat&&get(n,'floating')==='yes'&&['','any'].includes(get(n,'interface'));
+      if(all){
+        requireOpt('floatingAll','floating rules on all interfaces');
+        check(children(n,'interface').length===1&&!child(n,'interface').childElementCount&&
+          children(n,'floating').length===1&&get(n,'direction')&&['pass','block','reject'].includes(get(n,'type')),
+          'requires an explicit all-interface floating rule and direction');
+      }
+      const id=all?'':bindings.map(name=>nat?name:vpnGroups.get(name)||name).join(',');
       check(new Set(id.split(',')).size===bindings.length,'duplicate interface in rule');
       const action=get(n,'type'),proto=get(n,'protocol')||'any';
       const protocol=proto==='tcp/udp'?'TCP/UDP':proto==='icmp'&&get(n,'ipprotocol')==='inet6'?'ipv6-icmp':proto;
@@ -3218,7 +3233,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
       const source=endpoint(child(n,'source'),ipprotocol),dest=endpoint(child(n,'destination'),ipprotocol);
       const description=get(n,'descr'),log=flag(n,'log');
       const floating=flag(n,'floating')==='1';
-      check((device(id)||!nat&&(groupInterfaces.has(id)||floating&&id.split(',').every(v=>device(v)||groupInterfaces.has(v))))&&(nat?['inet','inet6'].includes(ipprotocol)&&direction==='in':['inet','inet6','inet46'].includes(ipprotocol)&&['in','out','any'].includes(direction)),'check interface, address family and direction');
+      check((all||device(id)||!nat&&(groupInterfaces.has(id)||floating&&id.split(',').every(v=>device(v)||groupInterfaces.has(v))))&&(nat?['inet','inet6'].includes(ipprotocol)&&direction==='in':['inet','inet6','inet46'].includes(ipprotocol)&&['in','out','any'].includes(direction)),'check interface, address family and direction');
       check((['tcp','udp','icmp','ipv6-icmp','TCP/UDP','any','esp','gre'].includes(protocol)||
         !nat&&['ah','igmp','pim','ospf','carp','pfsync','sctp','ipencap','ipv6'].includes(protocol)&&
         (!['igmp','pfsync'].includes(protocol)||ipprotocol==='inet'))&&(!source.port&&!dest.port||['tcp','udp','TCP/UDP'].includes(protocol)),'unsupported protocol or port combination');
@@ -3284,7 +3299,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
         check(/^[a-z0-9._-]{1,63}$/i.test(get(n,k)),'unsupported tag');
         fields[k]=get(n,k);
       }
-      let summary=id+' '+protocol+' '+source.network+' → '+dest.network+(dest.port?':'+dest.port:'');
+      let summary=(all?'all interfaces':id)+' '+protocol+' '+source.network+' → '+dest.network+(dest.port?':'+dest.port:'');
       if(nat){
         const exclude=flag(n,'nordr')==='1',target=get(n,'target');
         const local=exclude?'':portRange(get(n,'local-port'))||dest.port.split('-')[0];
@@ -3304,7 +3319,7 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
         check(exclude||(host||aliasTypes.get(target)==='host')&&(portBased||portless),'requires matching target and valid ports');
         check(protocol!=='ipv6-icmp'||ipprotocol==='inet6','IPv6 ICMP requires IPv6');
         if(fields.protocol==='any') fields.protocol='';
-        const reflect=get(n,'natreflection');
+        const reflect=get(n,'natreflection')==='default'?'':get(n,'natreflection');
         check(['','purenat','disable'].includes(reflect),'unsupported NAT reflection mode');
         if(reflect) fields.natreflection=reflect;
         if(get(n,'associated-rule-id')==='pass') fields.pass='pass';
@@ -3336,6 +3351,8 @@ function expand(src,root,opts,added,skipped,used,keyChecks){
         const node=insert(filter,'rule',data,Object.keys(data).filter(k=>!['enabled','sequence','description'].includes(k)),'rules');
         if(action==='pass'&&get(n,'associated-rule-id')) importedPasses.set(n,{node,input:n,index:added.length});
         summary=action+' '+summary;
+        if(all) summary+=' · review every destination interface';
+        if(floating&&!all&&bindings.length===1) summary+=' · review single-interface floating rule priority';
       }
       used.add(child(n,'source'));
       used.add(child(n,'destination'));
