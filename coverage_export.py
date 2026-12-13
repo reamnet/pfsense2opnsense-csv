@@ -14,7 +14,7 @@ STATUS = {'Mapped in browser tests': 'Mapped', 'Partial XML mapping': 'Partial',
 EXAMPLES = {
     'DHCP reservation': 'dnsmasq.csv', 'Firewall alias': 'aliases.csv',
     'Kea IPv4': 'kea4.csv', 'Kea IPv6': 'kea6.csv', 'Unbound host': 'unbound.csv',
-    'Gateway': 'gateways.csv', 'Static route': 'routes.csv',
+    'Gateway': 'gateways.csv', 'Static route': 'routes.csv', 'Firewall rule': 'firewall.csv',
 }
 # Resolve entry points on every build so the comparison follows edits in the HTML.
 ENTRY = {
@@ -32,7 +32,7 @@ ENTRY = {
     'Firewall alias': 'function resolveMembers(', 'Kea IPv4': "record('dhcpd > * > staticmap'",
     'Kea IPv6': "record('dhcpdv6 > * > staticmap'", 'Unbound host': "record(service+' > hosts'",
     'Gateway': "record('gateways > gateway_item'", 'Static route': "record('staticroutes > route'",
-    'CSV': 'const columns=names.map'
+    'Firewall rule': "layout('filter','rule'", 'CSV': 'const columns=names.map'
 }
 
 
@@ -79,7 +79,7 @@ def markdown(rows):
         'the percentage of a router that will migrate. For a specific backup, select **Review conversion** '
         'in the [app](../index.html) and **Download field comparison CSV**. Inspect every row with a nonzero '
         'review count and the list of skipped records. A mapped value can still require manual activation.',
-        '', 'The [browser tests](../csv_checks.py) read the seven synthetic examples below, check the XML '
+        '', 'The [browser tests](../csv_checks.py) read the synthetic examples below, check the XML '
         'destinations and try each listed alternative header. For example, `ip`, `ipaddr` and `ipaddress` '
         'are alternatives for a single field. Supply just one spelling in a file. Blank optional values '
         'and unsupported input combinations can behave differently from the examples.',
@@ -88,6 +88,7 @@ def markdown(rows):
         'and [OPNsense 26.7 lab results](../LAB-VALIDATION.md).',
     ]
     notes = {
+        'Firewall rule': 'Use explicit endpoints and protocol. Rules start disabled. A populated unknown column skips the row.',
         'DHCP reservation': 'Use the default Dnsmasq destination. Without a target backup the app produces a Hosts CSV.',
         'Firewall alias': 'The sample URL is a placeholder. Replace it with a verified HTTPS feed before use. URL aliases start disabled.',
         'Kea IPv4': 'Select Kea for DHCPv4. The example needs an existing subnet for 192.168.1.0/24 on lan.',

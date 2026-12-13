@@ -86,7 +86,7 @@ summary{cursor:pointer;font-weight:600}
 <article>
 <div class="grid"></div>
 <details id="options" style="text-align:left"><summary>Migration options · XML backups</summary>
-<p>Use both full backups for network, DNS, firewall, NAT, routing and service settings. Without a destination, you get a migration report and eligible DHCP CSV. CSV input supports seven layouts including reservations, aliases, DNS hosts, gateways and routes.</p>
+<p>Use both full backups for network, DNS, firewall, NAT, routing and service settings. Without a destination, you get a migration report and eligible DHCP CSV. CSV input supports eight layouts including reservations, aliases, DNS hosts, gateways, routes and firewall rules.</p>
 <fieldset><legend>Network and addressing</legend>
 <label><input type="checkbox" id="identity"> Replace identity and NTP settings, append system DNS servers</label>
 <label><input type="checkbox" id="network"> Apply static IPv4 and IPv6 or WAN DHCP, add IP aliases and DHCP pools</label>
@@ -167,7 +167,7 @@ summary{cursor:pointer;font-weight:600}
 <dialog><button onclick="this.closest('dialog').close()">Close</button>
 <h2>Migration guide</h2>
 <p>1. Export an unencrypted XML backup under pfSense Diagnostics → Backup & Restore. Or use UTF-8 CSV with a header row for DHCP (mac, ipaddr, hostname, domain, descr) or aliases (name, type, address, descr, updatefreq). Descriptions, DHCP names and domains are optional. URL tables require updatefreq in days.</p>
-<p>Additional CSV layouts require destination XML. For Kea use interface, mac, ipaddr or interface, duid, ipaddrv6. For Unbound use host, domain, ip. For gateways use name, interface, gateway. For routes use network, gateway. Use one layout per file. Use logical interface names such as lan.</p>
+<p>Additional CSV layouts require destination XML. For Kea use interface, mac, ipaddr or interface, duid, ipaddrv6. For Unbound use host, domain, ip. For gateways use name, interface, gateway. For routes use network, gateway. For disabled firewall rules use action, interface, protocol, source, destination. Specify any explicitly for unrestricted endpoints. Use one layout per file. Use logical interface names such as lan.</p>
 <p>2. For restore XML, export a fresh unencrypted backup from the destination under OPNsense System → Configuration → Backups. Choose Dnsmasq or use matching Kea subnets. New Kea subnets require a disabled service. Keep the original safe. Without this file you can import reservations via Services → Dnsmasq DNS & DHCP → Hosts using CSV.</p>
 <p>3. Review each addition and skip. 24 of 26 pfSense backup areas have partial mappings. Vouchers and historical graphs have separate exports. Check all remaining paths in the report. Finish VPN authentication, plugin setup, traffic rules and other unmapped settings manually. Verify interface assignments, aliases, NAT associations and policy order before enabling staged records.</p>
 <p>4. Test on an isolated system with console access. Restore merged XML only to the matching target version via Backups. Verify leases, aliases and connectivity before switching routers. Keep a rollback copy. XML contains sensitive credentials. Protect and securely remove temporary copies.</p>
@@ -300,6 +300,9 @@ function csv(text,opts={}) {
   }
   if(duid>=0) layout('dhcpdv6','staticmap',{duid,ipaddrv6:col('ipaddrv6','ipv6','ip6address'),interface:iface},{hostname:host,pdprefix:col('pdprefix'),disabled});
   if(mac<0&&duid<0) layout('unbound','hosts',{host,domain:zone,ip},{disabled});
+  layout('filter','rule',{type:col('action'),interface:iface,protocol:col('protocol'),source:col('source'),destination:col('destination')},
+    {ipprotocol:col('ipprotocol','family'),direction:col('direction'),sourceport:col('sourceport','srcport'),
+      destinationport:col('destinationport','dstport'),log:col('log')});
   layout('staticroutes','route',{network:col('network'),gateway});
   layout('gateways','gateway_item',{name:col('name'),interface:iface,gateway},{monitor:col('monitor'),weight:col('weight')});
   check(layouts.length,'Unrecognized CSV. See Migration guide for column names.');
@@ -307,7 +310,8 @@ function csv(text,opts={}) {
   const {section,tag,keys}=layouts[0];
   // Reject synonymous columns instead of quietly taking the first value.
   for(const synonyms of [['mac','macaddress','hwaddr','hwaddress'],['ip','ipaddr','ipaddress'],['hostname','host'],
-    ['ipaddrv6','ipv6','ip6address'],['iface','interface'],['description','descr'],['address','content']]){
+    ['ipaddrv6','ipv6','ip6address'],['iface','interface'],['description','descr'],['address','content'],
+    ['sourceport','srcport'],['destinationport','dstport'],['ipprotocol','family']]){
     check(headers.filter(h=>synonyms.includes(h)).length<=1,'Ambiguous CSV columns. Use one header for '+synonyms[0]+'.');
   }
   const columns=names.map((name,i)=>({path:'CSV / '+(name||'Column '+(i+1)),key:Object.keys(keys).find(k=>keys[k]===i)}));
@@ -319,6 +323,7 @@ function csv(text,opts={}) {
       check(/^(|0|1|no|yes|true|false|on|off)$/i.test(row.disabled),'Invalid disabled flag in CSV record '+(i+1));
       row.disabled=/^(1|yes|on|true)$/i.test(row.disabled)?'1':'';
     }
+    if(section==='filter') row.unknown=columns.some((c,j)=>!c.key&&r[j]);
     return row;
   });
   if(!['alias','reservation'].includes(tag)) records.table={section,tag};
@@ -3914,6 +3919,25 @@ function expandTable(records,root,opts,added,skipped,used,keyChecks){
       }
       parent=ensure(group,r.interface);
     }
+    if(section==='filter'){
+      if(r.unknown||!r.type||!r.interface||!r.protocol||!r.source||!r.destination||
+        !['','0','1'].includes(r.log)||!['block','reject','pass'].includes(r.type)){
+        skipped.push('CSV row '+(i+2)+' — check required firewall fields, action, log flag and unsupported columns');
+        continue;
+      }
+      r.node=append(parent,tag);
+      for(const side of ['source','destination']){
+        const endpoint=append(r.node,side);
+        if(r[side]==='any') append(endpoint,'any');
+        else append(endpoint,'address').textContent=r[side];
+        if(r[side+'port']) append(endpoint,'port').textContent=r[side+'port'];
+      }
+      for(const key of ['type','interface','protocol','ipprotocol','direction','descr','log']){
+        const value=key==='protocol'?r[key].toLowerCase():key==='log'?r[key]||'0':r[key];
+        append(r.node,key).textContent=value;
+      }
+      continue;
+    }
     r.node=append(parent,tag);
     for(const [key,value] of Object.entries(r)){
       if(key==='node'||key==='interface'&&tag==='staticmap'||['disabled','pdprefix'].includes(key)&&!value) continue;
@@ -3927,7 +3951,8 @@ function expandTable(records,root,opts,added,skipped,used,keyChecks){
       if(!r.node||!key) continue;
       const assigned=tag==='staticmap'&&key==='interface';
       const recordKey=tag==='hosts'?'ip':section==='dhcpd'?'ipaddr':'ipaddrv6';
-      const field=child(r.node,assigned||key==='disabled'?recordKey:key);
+      const endpoint=section==='filter'&&['sourceport','destinationport'].includes(key);
+      const field=child(r.node,endpoint?key.slice(0,-4):assigned||key==='disabled'?recordKey:key);
       if((field&&used.has(field))||(key==='pdprefix'&&!r.pdprefix&&used.has(child(r.node,'ipaddrv6')))) mapped++;
     }
     return {path,mapped,review:records.length-mapped};

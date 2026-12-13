@@ -1,0 +1,2 @@
+action,interface,protocol,source,destination,ipprotocol,direction,sourceport,destinationport,log,descr
+block,lan,TCP,192.168.1.0/24,192.0.2.21,inet,in,1024-65535,8443,1,Lab web restriction

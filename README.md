@@ -203,7 +203,7 @@ For IPsec, check the global service switch, both the connection and child settin
 
 ## CSV shortcuts
 
-The [seven sample files](examples/) use synthetic data. Download a sample, keep the header and replace the data row. The URL table example uses a placeholder. Keep the feed disabled until you have verified its contents.
+The [eight sample files](examples/) use synthetic data. Download a sample, keep the header and replace the data row. The URL table example uses a placeholder. Keep the feed disabled until you have verified its contents.
 
 Headers are case-insensitive. Spaces, underscores and hyphens within a header are ignored. Use just one alternative per field. For example, `mac` and `hw_address` in the same file are ambiguous. For the `disabled` column, `yes`, `true`, `on` and `1` mean disabled. Blank, `no`, `false`, `off` and `0` mean enabled. Disabled reservations and aliases are skipped. Disabled DNS hosts remain off even if you select publication.
 
@@ -223,7 +223,7 @@ servers,host,192.168.1.5 192.168.1.6,Servers
 
 For a URL table, include an additional `updatefreq` column in days and one HTTPS URL per record. Feeds start disabled. Verify the endpoint and content before enabling.
 
-Five more layouts can be merged with a full target XML. Use one table per file and keep each reviewed output as the destination for the next table. These examples use documentation addresses.
+Six more layouts can be merged with a full target XML. Use one table per file and keep each reviewed output as the destination for the next table. These examples use documentation addresses.
 
 | Table | Required header | Example row | Destination |
 |---|---|---|---|
@@ -232,6 +232,9 @@ Five more layouts can be merged with a full target XML. Use one table per file a
 | DNS host | `host,domain,ip` | `printer,lab.test,192.168.1.23` | Unbound, disabled by default. Quote lists of IPs. |
 | Gateway | `name,interface,gateway` | `OFFICE,lan,192.168.1.5` | Disabled. Optional `weight` and `monitor`. |
 | Static route | `network,gateway` | `10.30.0.0/16,OFFICE` | Disabled. Import the matching gateway first. |
+| Firewall rule | `action,interface,protocol,source,destination` | `block,lan,TCP,lan,192.0.2.21` | Staged disabled. Use `any` for an unrestricted endpoint. |
+
+For [firewall CSV](examples/firewall.csv), choose `pass`, `block` or `reject`. Add `ipprotocol` (inet, inet6 or inet46), `direction`, `sourceport`, `destinationport` and `log` (0 or 1) as needed. Defaults are inbound IPv4 with logging off. Import referenced aliases first. A blank required field or an unrecognized populated column skips that rule to avoid dropping a constraint. Review ordering and existing allow rules.
 
 All layouts accept `descr` or `description`. Use `lan`, `wan` or `opt1` style interface IDs. The [comparison](conversion-coverage.csv) includes optional fields. Each CSV review shows skipped records and the field counts. Unknown columns are excluded from the output.
 

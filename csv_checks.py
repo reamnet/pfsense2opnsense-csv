@@ -55,6 +55,17 @@ def check_reference(migrate):
                 assert not repeat['skipped'] and not repeat['manual'], (name,alt)
                 assert ET.fromstring(repeat['output']).findtext(path)==expected, (name,alt)
                 checks += 1
+        if name=='Firewall rule':
+            assert root.findtext('.//rules/rule/enabled')=='0'
+            for token,replacement in [('TCP,',','),('192.0.2.21',''),('192.0.2.21','unknown_alias'),('8443','65536'),
+                                      ('inet,','inet6,'),(',1,Lab',',oops,Lab')]:
+                bad=migrate(source.replace(token,replacement),target,**opts)
+                assert bad['skipped'] and not bad['added'],token
+            extra=source.replace('descr\n','descr,schedule\n').replace('restriction\n','restriction,weekday\n')
+            assert not migrate(extra,target,**opts)['added']
+            minimal='action,interface,protocol,source,destination\npass,lan,udp,lan,any\n'
+            rule=ET.fromstring(migrate(minimal,target,**opts)['output']).find('.//rules/rule')
+            assert rule.findtext('log')=='0' and rule.findtext('enabled')=='0'
         if name=='DHCP reservation':
             hosts = migrate(source,None)['output']
             record, = csv.DictReader(io.StringIO(hosts))

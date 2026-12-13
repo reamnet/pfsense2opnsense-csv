@@ -631,8 +631,8 @@ with sync_playwright() as pw:
         assert row[4]==key and row[6]==description.split(' · ',1)[-1] and row[6] in guide, key
     from coverage_export import COLUMNS, comparison, markdown
     rows=comparison()
-    assert len(rows)==82 and sum(r[3]=='Mapped' for r in rows)==39
-    assert len({r[1] for r in rows if r[3]=='Mapped'})==7
+    assert len(rows)==93 and sum(r[3]=='Mapped' for r in rows)==50
+    assert len({r[1] for r in rows if r[3]=='Mapped'})==8
     assert Path('exports/COMPARISON.md').read_text(encoding='utf8')==markdown(rows)
     with open('exports/Portshift-comparison.csv',encoding='utf-8-sig',newline='') as report:
         assert list(csv.reader(report))==[COLUMNS,*[[str(cell) for cell in row] for row in rows]]

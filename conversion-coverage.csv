@@ -38,7 +38,18 @@ Gateway,descr / description,Optional,Requires XML,OPNsense/Gateways/gateway_item
 Static route,network,Required,Requires XML,staticroutes/route/network,Mapped in browser tests,IPv4 or IPv6 CIDR
 Static route,gateway,Required,Requires XML,staticroutes/route/gateway,Mapped in browser tests,Existing matching gateway name
 Static route,descr / description,Optional,Requires XML,staticroutes/route/descr,Mapped in browser tests,Description
-CSV,All other columns,Ignored,,,Unmapped,Column names and counts appear in the field comparison. Other table layouts are rejected.
+Firewall rule,action,Required,Requires XML,OPNsense/Firewall/Filter/rules/rule/action,Mapped in browser tests,pass / block / reject. Always staged disabled
+Firewall rule,interface / iface,Required,Requires XML,OPNsense/Firewall/Filter/rules/rule/interface,Mapped in browser tests,Assigned logical interface
+Firewall rule,protocol,Required,Requires XML,OPNsense/Firewall/Filter/rules/rule/protocol,Mapped in browser tests,Explicit protocol or any
+Firewall rule,source,Required,Requires XML,OPNsense/Firewall/Filter/rules/rule/source_net,Mapped in browser tests,Network or host or alias or any
+Firewall rule,destination,Required,Requires XML,OPNsense/Firewall/Filter/rules/rule/destination_net,Mapped in browser tests,Network or host or alias or any
+Firewall rule,ipprotocol / family,Optional,Requires XML,OPNsense/Firewall/Filter/rules/rule/ipprotocol,Mapped in browser tests,inet by default. Also inet6 or inet46
+Firewall rule,direction,Optional,Requires XML,OPNsense/Firewall/Filter/rules/rule/direction,Mapped in browser tests,in by default. Check outbound rules
+Firewall rule,sourceport / srcport,Optional,Requires XML,OPNsense/Firewall/Filter/rules/rule/source_port,Mapped in browser tests,TCP or UDP port or range
+Firewall rule,destinationport / dstport,Optional,Requires XML,OPNsense/Firewall/Filter/rules/rule/destination_port,Mapped in browser tests,TCP or UDP port or range
+Firewall rule,log,Optional,Requires XML,OPNsense/Firewall/Filter/rules/rule/log,Mapped in browser tests,0 or 1. Defaults to 0
+Firewall rule,descr / description,Optional,Requires XML,OPNsense/Firewall/Filter/rules/rule/description,Mapped in browser tests,Rule description
+CSV,All other columns,Review,,,Unmapped,Unknown columns are reported. Populated extras skip firewall rows. Other table layouts are rejected.
 pfSense XML,Aliases,XML input only,,aliases,Partial XML mapping,"Host, network, port and MAC lists. Same-type nesting is flattened. HTTPS URL and URL table feeds from url, aliasurl or address start disabled. Check refresh intervals. Rebuild authenticated and dynamic tables."
 pfSense XML,Captive Portal,XML input only,,captiveportal,Partial XML mapping,"Disabled zones, interfaces, timeouts, local database authentication, multiple or last-login policies, HTTPS hostname, optional certificate, unrestricted pass MACs and bidirectional IP exemptions. Review external authentication, blocked clients, direction, bandwidth, pages and rules."
 pfSense XML,Captive Portal Vouchers,XML input only,,voucher,Separate export,"Separate JSON plan with zone, roll, issued count and duration. Check remaining tickets and reissue codes. No live sessions or original codes transfer."

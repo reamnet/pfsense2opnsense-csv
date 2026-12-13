@@ -25,6 +25,7 @@ __pycache__/
 !/examples/unbound.csv
 !/examples/gateways.csv
 !/examples/routes.csv
+!/examples/firewall.csv
 !/exports/Portshift-comparison.csv
 !/exports/Portshift-comparison.xlsx
 !/exports/Portshift.zip

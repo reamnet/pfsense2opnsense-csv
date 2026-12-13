@@ -37,7 +37,7 @@ The dynamic IPv6 test passed all 32 model checks. After a reboot, the generated 
 
 ## CSV field checks
 
-The [CSV regression suite](csv_checks.py) reads the reference and runs each [public sample](examples/) through the browser converter. It checks 39 layout-specific fields and 29 alternative header spellings. It compares output values at the documented OPNsense paths, checks subnet references, verifies the disabled flag and checks the standalone Dnsmasq CSV. Gateway and route samples run in order so the route uses the previously imported gateway. The URL table example stays disabled and the test makes no feed request.
+The [CSV regression suite](csv_checks.py) reads the reference and runs each [public sample](examples/) through the browser converter. It checks 50 layout-specific fields and 34 alternative header spellings. It compares output values at the documented OPNsense paths, checks subnet references, verifies the disabled flag and checks the standalone Dnsmasq CSV. Gateway and route samples run in order so the route uses the previously imported gateway. The URL table example stays disabled and the test makes no feed request.
 
 These checks used synthetic inputs. They verify conversion behavior. The native restore and tunnel tests above cover their stated configurations only.
 
